@@ -11,21 +11,15 @@ import {
 } from '@kairos/shared';
 import {
   Activity,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  FileBarChart2,
-  Flame,
+  FileText,
   Laptop,
   Layers,
   RefreshCw,
-  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Tablet,
-  XCircle,
 } from 'lucide-react';
 import { DevicesAndUpdatesTab } from '@/components/DevicesAndUpdatesTab';
 import { GoalsAndRulesTab } from '@/components/GoalsAndRulesTab';
@@ -100,7 +94,7 @@ export function App() {
   const [sessions, setSessions] = useState<UsageSession[]>([]);
   const [nativeStatus, setNativeStatus] = useState<NativeStatus>({
     host: 'web',
-    appVersion: '0.2.0',
+    appVersion: '0.3.1',
     trackingPaused: false,
     pendingLocalSessions: 0,
     lastNativeSyncAt: null,
@@ -123,7 +117,6 @@ export function App() {
     [settings.privacy]
   );
 
-  // Listen for Android deep-link QR pairing even when the app is already open
   useEffect(() => {
     const applyUri = (uri: string) => {
       try {
@@ -135,9 +128,9 @@ export function App() {
           deviceToken: p.deviceToken,
           masterKeyBase64: p.masterKeyBase64,
         });
-        setBanner(`Appareil « ${p.deviceName ?? 'Android'} » appairé avec succès !`);
+        setBanner(`Appareil « ${p.deviceName ?? 'Android'} » appairé.`);
       } catch {
-        // Ignore invalid URI
+        // ignore invalid URI
       }
     };
 
@@ -259,7 +252,12 @@ export function App() {
   };
 
   const handleQuickRecategorize = async (
-    target: { appId: string; appName: string; windowTitle?: string | null; platform?: 'windows' | 'android' | 'web' },
+    target: {
+      appId: string;
+      appName: string;
+      windowTitle?: string | null;
+      platform?: 'windows' | 'android' | 'web';
+    },
     categoryId: string
   ) => {
     const isBrowser = /chrome|edge|firefox|brave/i.test(target.appId);
@@ -271,7 +269,8 @@ export function App() {
     const newRule: CategorizationRule = {
       id: `quick-${Date.now()}`,
       categoryId,
-      platform: target.platform === 'windows' || target.platform === 'android' ? target.platform : 'all',
+      platform:
+        target.platform === 'windows' || target.platform === 'android' ? target.platform : 'all',
       appPattern: titleToken ? undefined : target.appId,
       titlePattern: titleToken || undefined,
       priority: 150,
@@ -281,8 +280,8 @@ export function App() {
       rules: [newRule, ...settings.rules],
     });
     const catName = settings.categories.find((c) => c.id === categoryId)?.name ?? categoryId;
-    setBanner(`« ${titleToken ?? target.appName} » classé en ${catName} sur tous tes appareils.`);
-    setTimeout(() => setBanner(null), 3000);
+    setBanner(`« ${titleToken ?? target.appName} » → ${catName}`);
+    setTimeout(() => setBanner(null), 2500);
   };
 
   const handleRefreshDevices = async () => {
@@ -332,38 +331,33 @@ export function App() {
     return <OnboardingView onAuthenticated={handleAuthenticated} />;
   }
 
-  const navItems: Array<{ key: TabKey; label: string; shortLabel: string; icon: React.ReactNode }> = [
-    {
-      key: 'dashboard',
-      label: 'Vue d’ensemble',
-      shortLabel: 'Accueil',
-      icon: <Activity className="w-4 h-4" />,
-    },
-    {
-      key: 'reports',
-      label: 'Rapports Prépa',
-      shortLabel: 'Rapports',
-      icon: <FileBarChart2 className="w-4 h-4" />,
-    },
-    {
-      key: 'goals',
-      label: 'Objectifs & Règles',
-      shortLabel: 'Objectifs',
-      icon: <SlidersHorizontal className="w-4 h-4" />,
-    },
-    {
-      key: 'devices',
-      label: 'Appareils & MàJ',
-      shortLabel: 'Appareils',
-      icon: <Laptop className="w-4 h-4" />,
-    },
-  ];
-
-  // Focus Ring SVG math
-  const focusScore = summary.focusScore ?? 0;
-  const ringRadius = 42;
-  const ringCirc = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCirc - (ringCirc * Math.min(100, Math.max(0, focusScore))) / 100;
+  const navItems: Array<{ key: TabKey; label: string; shortLabel: string; icon: React.ReactNode }> =
+    [
+      {
+        key: 'dashboard',
+        label: 'Activité',
+        shortLabel: 'Activité',
+        icon: <Activity className="w-4 h-4" />,
+      },
+      {
+        key: 'reports',
+        label: 'Rapports',
+        shortLabel: 'Rapports',
+        icon: <FileText className="w-4 h-4" />,
+      },
+      {
+        key: 'goals',
+        label: 'Objectifs & Règles',
+        shortLabel: 'Règles',
+        icon: <SlidersHorizontal className="w-4 h-4" />,
+      },
+      {
+        key: 'devices',
+        label: 'Appareils & Sécurité',
+        shortLabel: 'Appareils',
+        icon: <Laptop className="w-4 h-4" />,
+      },
+    ];
 
   const splitTotal = Math.max(
     1,
@@ -374,43 +368,32 @@ export function App() {
   const distPct = Math.max(0, 100 - prodPct - neutralPct);
 
   const renderDeviceIcon = (d: DeviceInfo) => {
-    if (d.platform === 'windows') return <Laptop className="w-3.5 h-3.5 text-indigo-400 shrink-0" />;
+    if (d.platform === 'windows') return <Laptop className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
     if (d.name.toLowerCase().includes('tab'))
-      return <Tablet className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
-    return <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+      return <Tablet className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
+    return <Smartphone className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
   };
 
   return (
-    <div className="min-h-screen kairos-bg text-slate-100 flex flex-col md:flex-row">
-      {/* DESKTOP / TABLET LANDSCAPE SIDEBAR */}
-      <aside className="hidden md:flex md:flex-col md:w-64 lg:w-72 shrink-0 border-r border-white/[0.06] bg-black/30 backdrop-blur-xl p-5 justify-between sticky top-0 h-screen no-print">
-        <div className="space-y-7 overflow-y-auto no-scrollbar">
+    <div className="min-h-screen kairos-bg text-zinc-100 flex flex-col md:flex-row">
+      {/* DESKTOP / TABLET SIDEBAR — Pure Obsidian */}
+      <aside className="hidden md:flex md:flex-col md:w-60 lg:w-64 shrink-0 border-r border-zinc-900 bg-[#08080a] p-4 justify-between sticky top-0 h-screen no-print">
+        <div className="space-y-6 overflow-y-auto no-scrollbar">
           {/* Brand */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="h-8 w-8 rounded-lg bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-sm">
+          <div className="flex items-center justify-between px-1.5 pt-1">
+            <div className="flex items-center gap-2.5">
+              <div className="h-7 w-7 rounded-md bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-sm">
                 K
               </div>
-              <div>
-                <div className="font-semibold text-sm tracking-tight text-white leading-none">
-                  Kairos
-                </div>
-                <div className="flex items-center gap-1.5 mt-1">
-                  {creds.demoMode ? (
-                    <span className="text-[10px] font-medium text-amber-300">Mode Démo</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-zinc-400">
-                      <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                      E2EE · v{nativeStatus.appVersion}
-                    </span>
-                  )}
-                </div>
-              </div>
+              <span className="font-semibold text-sm tracking-tight text-white">Kairos</span>
             </div>
+            <span className="text-[10px] font-mono text-zinc-500">
+              {creds.demoMode ? 'démo' : `v${nativeStatus.appVersion}`}
+            </span>
           </div>
 
-          {/* Primary Navigation */}
-          <nav className="space-y-1">
+          {/* Nav */}
+          <nav className="space-y-0.5">
             {navItems.map((item) => {
               const active = tab === item.key;
               return (
@@ -418,18 +401,18 @@ export function App() {
                   key={item.key}
                   type="button"
                   onClick={() => setTab(item.key)}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs font-medium transition ${
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition ${
                     active
-                      ? 'bg-zinc-800 text-white'
-                      : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
+                      ? 'bg-zinc-900 text-white border border-zinc-800'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50 border border-transparent'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    {item.icon}
+                    <span className={active ? 'text-zinc-100' : 'text-zinc-500'}>{item.icon}</span>
                     <span>{item.label}</span>
                   </span>
                   {item.key === 'devices' && recentSecurityAlerts > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 text-[10px] font-mono">
                       {recentSecurityAlerts}
                     </span>
                   )}
@@ -438,26 +421,26 @@ export function App() {
             })}
           </nav>
 
-          {/* Quick Device Switcher */}
-          <div className="space-y-2 pt-3 border-t border-white/[0.06]">
-            <div className="px-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-              Appareils ({activeDevices.length})
+          {/* Devices list */}
+          <div className="space-y-1.5 pt-4 border-t border-zinc-900">
+            <div className="px-2.5 text-[10px] font-medium uppercase tracking-wider text-zinc-600">
+              Appareils
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <button
                 type="button"
                 onClick={() => setDeviceFilter('all')}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition ${
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition ${
                   deviceFilter === 'all'
-                    ? 'bg-white/[0.09] text-white font-semibold border border-white/10'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                    ? 'bg-zinc-900 text-white font-medium'
+                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/40'
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <Layers className="w-3.5 h-3.5 text-indigo-300" />
-                  Tous combinés
+                  <Layers className="w-3.5 h-3.5 text-zinc-500" />
+                  Tous
                 </span>
-                <span className="font-mono tabular-nums text-[11px] text-slate-300">
+                <span className="font-mono tabular-nums text-[11px] text-zinc-500">
                   {formatDurationFr(allDevicesSummary.deduplicatedTotalSec)}
                 </span>
               </button>
@@ -470,17 +453,17 @@ export function App() {
                     key={d.id}
                     type="button"
                     onClick={() => setDeviceFilter(d.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition ${
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition ${
                       active
-                        ? 'bg-white/[0.09] text-white font-semibold border border-white/10'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                        ? 'bg-zinc-900 text-white font-medium'
+                        : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/40'
                     }`}
                   >
                     <span className="flex items-center gap-2 truncate pr-2">
                       {renderDeviceIcon(d)}
                       <span className="truncate">{d.name}</span>
                     </span>
-                    <span className="font-mono tabular-nums text-[11px] text-slate-400 shrink-0">
+                    <span className="font-mono tabular-nums text-[11px] text-zinc-500 shrink-0">
                       {formatDurationFr(devSec)}
                     </span>
                   </button>
@@ -490,102 +473,100 @@ export function App() {
           </div>
         </div>
 
-        {/* Sidebar Footer Sync Action */}
-        <div className="pt-4 border-t border-white/[0.06]">
+        <div className="pt-3 border-t border-zinc-900 space-y-2">
+          <div className="px-2 flex items-center justify-between text-[10px] text-zinc-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              E2EE actif
+            </span>
+            <span>{nativeStatus.pendingLocalSessions} en file</span>
+          </div>
           <button
             type="button"
             onClick={handleSyncNow}
             disabled={syncing}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 py-2 text-xs font-semibold transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 py-2 text-xs font-medium text-zinc-200 transition"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-zinc-400 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Synchronisation...' : 'Synchroniser'}
           </button>
         </div>
       </aside>
 
-      {/* MOBILE TOP BAR (S21+ / Tablet Portrait) */}
-      <header className="md:hidden sticky top-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 flex items-center justify-between gap-2 no-print">
-        <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded-lg bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-xs">
+      {/* MOBILE TOP BAR */}
+      <header className="md:hidden sticky top-0 z-30 bg-[#050507]/95 backdrop-blur-md border-b border-zinc-900 px-4 py-2.5 flex items-center justify-between gap-2 no-print">
+        <div className="flex items-center gap-2">
+          <div className="h-6 w-6 rounded bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-xs">
             K
           </div>
-          <div>
-            <div className="font-semibold text-sm leading-none text-white">Kairos</div>
-            <div className="text-[10px] text-zinc-400 flex items-center gap-1 mt-0.5">
-              <ShieldCheck className="w-2.5 h-2.5 text-emerald-500" />
-              {creds.demoMode ? 'Mode Démo' : `E2EE · v${nativeStatus.appVersion}`}
-            </div>
-          </div>
+          <span className="font-semibold text-sm text-white">Kairos</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 ml-0.5" />
         </div>
 
         <button
           type="button"
           onClick={handleSyncNow}
           disabled={syncing}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 active:scale-95 transition"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-zinc-400 ${syncing ? 'animate-spin' : ''}`} />
-          <span>{syncing ? 'Synchro…' : 'Sync'}</span>
+          <RefreshCw className={`w-3 h-3 text-zinc-400 ${syncing ? 'animate-spin' : ''}`} />
+          <span>{syncing ? '…' : 'Sync'}</span>
         </button>
       </header>
 
-      {/* MAIN CONTENT AREA */}
-      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-28 md:pb-10 max-w-6xl w-full mx-auto space-y-5">
-        {/* Critical Security / Tampering Alert Banner */}
+      {/* MAIN CONTENT */}
+      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 md:pb-8 max-w-5xl w-full mx-auto space-y-4">
         {securityAlert && (
-          <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-4 py-3 text-xs text-rose-100 flex items-center justify-between gap-3 no-print">
-            <span className="font-medium">{securityAlert}</span>
+          <div className="rounded-lg bg-red-950/60 border border-red-800/70 px-3.5 py-2.5 text-xs text-red-100 flex items-center justify-between gap-3 no-print">
+            <span>{securityAlert}</span>
             <button
               type="button"
               onClick={() => setTab('devices')}
-              className="rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 px-2.5 py-1 text-[11px] font-semibold text-white shrink-0"
+              className="rounded bg-red-500/20 hover:bg-red-500/30 px-2.5 py-1 text-[11px] font-medium text-white shrink-0"
             >
-              Journal sécurité
+              Voir
             </button>
           </div>
         )}
 
-        {/* Toast Banner */}
         {banner && (
-          <div className="rounded-xl bg-zinc-900 border border-zinc-700 px-4 py-2.5 text-xs text-zinc-100 flex items-center justify-between gap-3 no-print">
+          <div className="rounded-lg bg-zinc-900 border border-zinc-800 px-3.5 py-2 text-xs text-zinc-200 flex items-center justify-between gap-3 no-print">
             <span>{banner}</span>
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="text-zinc-400 hover:text-white font-bold px-1"
+              className="text-zinc-500 hover:text-white px-1"
             >
               ×
             </button>
           </div>
         )}
 
-        {/* Top Contextual Bar: Date Navigation + Mobile Device Pills */}
+        {/* Top Bar: Title + Date Picker */}
         {(tab === 'dashboard' || tab === 'reports') && (
-          <div className="space-y-3 no-print">
+          <div className="space-y-2.5 no-print">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-                  {tab === 'dashboard' ? 'Vue d’ensemble' : 'Rapports Prépa'}
+              <div className="flex items-baseline gap-2.5">
+                <h1 className="text-base sm:text-lg font-semibold tracking-tight text-white">
+                  {tab === 'dashboard' ? 'Activité' : 'Rapports'}
                 </h1>
-                <p className="text-xs text-slate-400 hidden sm:block">
+                <span className="text-xs text-zinc-500">
                   {deviceFilter === 'all'
-                    ? `Tous tes appareils combinés (${activeDevices.length})`
-                    : activeDevices.find((d) => d.id === deviceFilter)?.name ?? 'Appareil'}
-                </p>
+                    ? `${activeDevices.length} appareils`
+                    : activeDevices.find((d) => d.id === deviceFilter)?.name}
+                </span>
               </div>
 
-              {/* Clean Date Switcher Pill */}
-              <div className="flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-2xl p-1">
+              <div className="flex items-center gap-0.5 bg-[#0e0e11] border border-zinc-800/90 rounded-lg p-0.5">
                 <button
                   type="button"
                   onClick={() => setDateStr((d) => shiftDate(d, -1))}
-                  className="p-2 rounded-xl hover:bg-white/[0.08] text-slate-300 transition"
+                  className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-white transition"
                   title="Jour précédent"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <label className="relative px-2.5 py-1 text-xs font-semibold text-white cursor-pointer select-none">
+                <label className="relative px-2.5 py-1 text-xs font-medium text-zinc-100 cursor-pointer select-none">
                   {formatDateBadge(dateStr)}
                   <input
                     type="date"
@@ -597,16 +578,16 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setDateStr((d) => shiftDate(d, 1))}
-                  className="p-2 rounded-xl hover:bg-white/[0.08] text-slate-300 transition"
+                  className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-white transition"
                   title="Jour suivant"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
                 {dateStr !== todayYmd() && (
                   <button
                     type="button"
                     onClick={() => setDateStr(todayYmd())}
-                    className="ml-0.5 px-2.5 py-1.5 rounded-xl bg-indigo-600/25 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-600/40 transition"
+                    className="ml-0.5 px-2 py-1 rounded-md bg-zinc-800 text-[11px] font-medium text-zinc-200 hover:bg-zinc-700 transition"
                   >
                     Aujourd’hui
                   </button>
@@ -614,31 +595,30 @@ export function App() {
               </div>
             </div>
 
-            {/* Mobile horizontal device selector pills */}
-            <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {/* Mobile horizontal device selector */}
+            <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setDeviceFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap border transition ${
                   deviceFilter === 'all'
                     ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
-                    : 'bg-zinc-900 border-zinc-800 text-zinc-300'
+                    : 'bg-[#0e0e11] border-zinc-800 text-zinc-400'
                 }`}
               >
-                Tous ({activeDevices.length})
+                Tous
               </button>
               {activeDevices.map((d) => (
                 <button
                   key={d.id}
                   type="button"
                   onClick={() => setDeviceFilter(d.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition inline-flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap border transition ${
                     deviceFilter === d.id
                       ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
-                      : 'bg-zinc-900 border-zinc-800 text-zinc-300'
+                      : 'bg-[#0e0e11] border-zinc-800 text-zinc-400'
                   }`}
                 >
-                  {renderDeviceIcon(d)}
                   {d.name}
                 </button>
               ))}
@@ -646,150 +626,96 @@ export function App() {
           </div>
         )}
 
-        {/* TAB 1 : REDESIGNED DASHBOARD */}
+        {/* TAB 1 : CLEAN PURE-BLACK DASHBOARD */}
         {tab === 'dashboard' && (
-          <div className="space-y-5">
-            {/* HERO FOCUS CARD (Focus Ring + Deduplicated Time + Split Bar + Goals) */}
-            <section className="rounded-3xl glass-card p-5 sm:p-6">
-              <div className="flex flex-col lg:flex-row lg:items-center gap-6">
-                {/* Focus Ring */}
-                <div className="flex items-center gap-5 shrink-0">
-                  <div className="relative h-24 w-24 shrink-0">
-                    <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                      <circle
-                        cx="50"
-                        cy="50"
-                        r={ringRadius}
-                        fill="none"
-                        stroke="rgba(255,255,255,0.08)"
-                        strokeWidth="8"
-                      />
-                      <circle
-                        cx="50"
-                        cy="50"
-                        r={ringRadius}
-                        fill="none"
-                        stroke="url(#kairosRingGrad)"
-                        strokeWidth="8"
-                        strokeLinecap="round"
-                        strokeDasharray={ringCirc}
-                        strokeDashoffset={summary.focusScore !== null ? ringOffset : ringCirc}
-                        className="transition-all duration-500"
-                      />
-                      <defs>
-                        <linearGradient id="kairosRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#6366f1" />
-                          <stop offset="100%" stopColor="#10b981" />
-                        </linearGradient>
-                      </defs>
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="text-xl font-black tabular-nums text-white">
-                        {summary.focusScore !== null ? `${summary.focusScore}%` : '—'}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-wider text-slate-400">
-                        Focus
-                      </span>
-                    </div>
+          <div className="space-y-4">
+            {/* 4-COLUMN HAIRLINE METRICS STRIP (Vercel/Linear style — zero glow, zero donut!) */}
+            <section className="rounded-xl glass-card overflow-hidden">
+              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800/80">
+                <div className="p-4 sm:p-5">
+                  <div className="text-[11px] font-medium text-zinc-500">Temps réel</div>
+                  <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums text-white mt-1">
+                    {loading ? '…' : formatDurationFr(summary.deduplicatedTotalSec)}
                   </div>
-
-                  <div>
-                    <div className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-sky-400" />
-                      Temps réel dédupliqué
-                    </div>
-                    <div className="text-3xl sm:text-4xl font-black tracking-tight tabular-nums text-white mt-0.5">
-                      {loading ? '…' : formatDurationFr(summary.deduplicatedTotalSec)}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-1 tabular-nums">
-                      Cumulé brut : {formatDurationFr(summary.rawTotalSec)} • Deep Work max :{' '}
-                      <span className="text-emerald-300 font-semibold">
-                        {formatDurationFr(summary.longestDeepWorkSec)}
-                      </span>
-                    </div>
+                  <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                    Brut : {formatDurationFr(summary.rawTotalSec)}
                   </div>
                 </div>
 
-                {/* Right Side: Split Bar + 3 Mini Stats */}
-                <div className="flex-1 space-y-4">
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="rounded-2xl bg-indigo-500/10 border border-indigo-400/20 p-3">
-                      <div className="text-[11px] text-indigo-200/80 flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 text-indigo-400" />
-                        Prépa
-                      </div>
-                      <div className="text-base sm:text-lg font-bold tabular-nums text-indigo-300 mt-0.5">
-                        {formatDurationFr(summary.productiveSec)}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3">
-                      <div className="text-[11px] text-slate-400">Neutre / Comm</div>
-                      <div className="text-base sm:text-lg font-bold tabular-nums text-slate-200 mt-0.5">
-                        {formatDurationFr(summary.neutralSec)}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-rose-500/10 border border-rose-400/20 p-3">
-                      <div className="text-[11px] text-rose-200/80 flex items-center gap-1">
-                        <Flame className="w-3 h-3 text-rose-400" />
-                        Distractions
-                      </div>
-                      <div className="text-base sm:text-lg font-bold tabular-nums text-rose-300 mt-0.5">
-                        {formatDurationFr(summary.distractionSec)}
-                      </div>
-                    </div>
+                <div className="p-4 sm:p-5 border-l border-zinc-800/80 lg:border-l-0">
+                  <div className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    Travail / Prépa
                   </div>
+                  <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums text-white mt-1">
+                    {loading ? '…' : formatDurationFr(summary.productiveSec)}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                    Deep Work : {formatDurationFr(summary.longestDeepWorkSec)}
+                  </div>
+                </div>
 
-                  {/* Proportional split bar */}
-                  <div className="space-y-1.5">
-                    <div className="h-2.5 rounded-full bg-black/50 overflow-hidden flex gap-0.5">
-                      {prodPct > 0 && (
-                        <div
-                          style={{ width: `${prodPct}%` }}
-                          className="h-full bg-gradient-to-r from-indigo-500 to-sky-400 rounded-l-full"
-                        />
-                      )}
-                      {neutralPct > 0 && (
-                        <div
-                          style={{ width: `${neutralPct}%` }}
-                          className="h-full bg-slate-500/70"
-                        />
-                      )}
-                      {distPct > 0 && (
-                        <div
-                          style={{ width: `${distPct}%` }}
-                          className="h-full bg-gradient-to-r from-rose-500 to-pink-500 rounded-r-full"
-                        />
-                      )}
-                    </div>
+                <div className="p-4 sm:p-5">
+                  <div className="text-[11px] font-medium text-zinc-500 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                    Distractions
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums text-white mt-1">
+                    {loading ? '…' : formatDurationFr(summary.distractionSec)}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                    Neutre : {formatDurationFr(summary.neutralSec)}
+                  </div>
+                </div>
 
-                    {/* Goal Mini Pills */}
-                    {summary.goalProgress.length > 0 && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {summary.goalProgress.map((gp) => (
-                          <span
-                            key={gp.goal.id}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
-                              gp.achieved
-                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                                : 'bg-white/[0.04] border-white/10 text-slate-300'
-                            }`}
-                          >
-                            {gp.achieved ? (
-                              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                            ) : (
-                              <XCircle className="w-3 h-3 text-amber-400" />
-                            )}
-                            {gp.goal.label} : {formatDurationFr(gp.actualMinutes * 60)}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                <div className="p-4 sm:p-5 border-l border-zinc-800/80 lg:border-l-0">
+                  <div className="text-[11px] font-medium text-zinc-500">Focus</div>
+                  <div className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums text-white mt-1">
+                    {summary.focusScore !== null ? `${summary.focusScore}%` : '—'}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                    {summary.contextSwitches} changements d’app
                   </div>
                 </div>
               </div>
+
+              {/* Thin flat split bar + minimal goals footer */}
+              <div className="px-4 sm:px-5 py-3 bg-[#08080a] border-t border-zinc-800/80 space-y-2.5">
+                <div className="h-1.5 rounded-full bg-zinc-900 overflow-hidden flex gap-px">
+                  {prodPct > 0 && (
+                    <div style={{ width: `${prodPct}%` }} className="h-full bg-blue-500" />
+                  )}
+                  {neutralPct > 0 && (
+                    <div style={{ width: `${neutralPct}%` }} className="h-full bg-zinc-600" />
+                  )}
+                  {distPct > 0 && (
+                    <div style={{ width: `${distPct}%` }} className="h-full bg-red-500" />
+                  )}
+                </div>
+
+                {summary.goalProgress.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-[11px]">
+                    {summary.goalProgress.map((gp) => (
+                      <div key={gp.goal.id} className="flex items-center gap-2 text-zinc-400">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            gp.achieved ? 'bg-emerald-500' : 'bg-zinc-600'
+                          }`}
+                        />
+                        <span>{gp.goal.label}</span>
+                        <span className="font-mono tabular-nums text-zinc-200">
+                          {formatDurationFr(gp.actualMinutes * 60)} /{' '}
+                          {gp.goal.mode === 'min' ? '≥' : '≤'}{' '}
+                          {formatDurationFr(gp.goal.targetMinutes * 60)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
 
-            {/* UNIFIED MULTI-DEVICE GANTT TIMELINE */}
+            {/* UNIFIED TIMELINE */}
             <TimelineGantt
               dateStr={dateStr}
               devices={filteredDevices}
@@ -798,51 +724,47 @@ export function App() {
               onQuickRecategorize={(session, catId) => void handleQuickRecategorize(session, catId)}
             />
 
-            {/* HOURLY CHART + TOP APPS */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* HOURLY CHART + TOP APPS TABLE */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <HourlyChart
                 hourlyProductiveMin={summary.hourlyProductiveMin}
                 hourlyDistractionMin={summary.hourlyDistractionMin}
               />
 
-              <div className="rounded-3xl glass-card p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">Top Applications</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Change la catégorie d’une app directement à droite.
-                    </p>
-                  </div>
-                  <span className="text-[11px] text-slate-500 tabular-nums">
-                    {summary.contextSwitches} switchs
-                  </span>
+              <div className="rounded-xl glass-card p-4 sm:p-5">
+                <div className="flex items-center justify-between mb-3.5">
+                  <h3 className="text-sm font-medium text-zinc-100">Applications</h3>
+                  <span className="text-[11px] text-zinc-500">Catégorie modifiable</span>
                 </div>
 
                 {summary.topApps.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center">
+                  <p className="text-xs text-zinc-500 py-8 text-center">
                     Aucune session enregistrée sur cette date.
                   </p>
                 ) : (
-                  <div className="space-y-3">
-                    {summary.topApps.slice(0, 7).map((app) => {
+                  <div className="divide-y divide-zinc-900">
+                    {summary.topApps.slice(0, 8).map((app) => {
                       const cat = settings.categories.find((c) => c.id === app.categoryId);
                       const pct =
                         summary.rawTotalSec > 0
                           ? Math.min(100, Math.round((app.totalSec / summary.rawTotalSec) * 100))
                           : 0;
                       return (
-                        <div key={`${app.appId}-${app.appName}`} className="space-y-1.5">
+                        <div
+                          key={`${app.appId}-${app.appName}`}
+                          className="py-2.5 first:pt-0 last:pb-0 space-y-1.5"
+                        >
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: cat?.color ?? '#64748B' }}
+                                className="w-2 h-2 rounded-xs shrink-0"
+                                style={{ backgroundColor: cat?.color ?? '#52525b' }}
                               />
-                              <span className="font-semibold text-slate-100 truncate">
+                              <span className="font-medium text-zinc-100 truncate">
                                 {app.appName}
                               </span>
-                              <span className="text-[10px] text-slate-500 truncate hidden sm:inline">
-                                {app.devices.join(' · ')}
+                              <span className="text-[10px] text-zinc-600 truncate hidden sm:inline">
+                                {app.devices.join(', ')}
                               </span>
                             </div>
 
@@ -856,7 +778,7 @@ export function App() {
                                     e.target.value
                                   )
                                 }
-                                className="rounded-lg bg-black/45 border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-300 focus:outline-none focus:border-indigo-500"
+                                className="rounded bg-[#050507] border border-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200 focus:outline-none focus:border-zinc-600"
                               >
                                 {settings.categories.map((c) => (
                                   <option key={c.id} value={c.id}>
@@ -864,19 +786,19 @@ export function App() {
                                   </option>
                                 ))}
                               </select>
-                              <span className="font-mono tabular-nums font-medium text-slate-200 w-14 text-right">
+                              <span className="font-mono tabular-nums text-zinc-300 w-14 text-right">
                                 {formatDurationFr(app.totalSec)}
                               </span>
                             </div>
                           </div>
 
-                          <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                          <div className="h-1 rounded-full bg-zinc-900 overflow-hidden">
                             <div
                               style={{
-                                width: `${Math.max(3, pct)}%`,
-                                backgroundColor: cat?.color ?? '#64748B',
+                                width: `${Math.max(2, pct)}%`,
+                                backgroundColor: cat?.color ?? '#52525b',
                               }}
-                              className="h-full rounded-full"
+                              className="h-full"
                             />
                           </div>
                         </div>
@@ -902,7 +824,7 @@ export function App() {
           />
         )}
 
-        {/* TAB 4 : DEVICES & UPDATES */}
+        {/* TAB 4 : DEVICES & SECURITY */}
         {tab === 'devices' && (
           <DevicesAndUpdatesTab
             creds={creds}
@@ -917,8 +839,8 @@ export function App() {
         )}
       </main>
 
-      {/* BOTTOM NAVIGATION (Mobile S21+ / Tablet Portrait) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-zinc-800 grid grid-cols-4 px-2 py-1.5 no-print">
+      {/* MOBILE BOTTOM NAV — Flat native bar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#08080a]/95 backdrop-blur-md border-t border-zinc-900 grid grid-cols-4 px-2 py-1.5 no-print">
         {navItems.map((item) => {
           const active = tab === item.key;
           return (
@@ -926,10 +848,8 @@ export function App() {
               key={item.key}
               type="button"
               onClick={() => setTab(item.key)}
-              className={`py-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-medium transition ${
-                active
-                  ? 'bg-zinc-800 text-white'
-                  : 'text-zinc-500 active:text-white'
+              className={`py-1.5 rounded-lg flex flex-col items-center gap-1 text-[10px] font-medium transition ${
+                active ? 'text-white' : 'text-zinc-500 active:text-zinc-200'
               }`}
             >
               {item.icon}

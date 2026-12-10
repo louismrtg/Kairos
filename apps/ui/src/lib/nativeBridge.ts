@@ -59,7 +59,7 @@ declare global {
 }
 
 const STORAGE_KEY = 'kairos_credentials_v1';
-const APP_FALLBACK_VERSION = '0.3.0';
+const APP_FALLBACK_VERSION = '0.3.1';
 
 export function consumePendingAndroidPairingUri(): string | null {
   try {

@@ -128,7 +128,7 @@ export function DevicesAndUpdatesTab({
     <div className="space-y-6">
       {/* Samsung Android Permissions Helper */}
       {nativeStatus.host === 'android-app' && (
-        <section className="rounded-3xl bg-amber-500/10 border border-amber-400/30 p-5 space-y-3.5">
+        <section className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-5 space-y-3.5">
           <div className="flex items-center gap-2.5 text-amber-200 font-semibold text-sm">
             <ShieldAlert className="w-5 h-5 shrink-0" />
             Réglages Samsung One UI (à activer 1 seule fois)
@@ -170,7 +170,7 @@ export function DevicesAndUpdatesTab({
       )}
 
       {/* Auto-Updater Card */}
-      <section className="rounded-3xl glass-card p-5 sm:p-6 space-y-4">
+      <section className="rounded-xl glass-card p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center text-indigo-400 shrink-0">
@@ -242,7 +242,7 @@ export function DevicesAndUpdatesTab({
       </section>
 
       {/* Paired devices + QR Pairing */}
-      <section className="rounded-3xl glass-card p-5 sm:p-6 space-y-5">
+      <section className="rounded-xl glass-card p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-white">Appareils synchronisés</h2>
@@ -411,7 +411,7 @@ export function DevicesAndUpdatesTab({
       </section>
 
       {/* Security Audit & Anti-MITM Status */}
-      <section className="rounded-2xl glass-card p-5 sm:p-6 space-y-4">
+      <section className="rounded-xl glass-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-white flex items-center gap-2">

@@ -46,7 +46,7 @@ export function ReportsTab({ summary, sessions }: Props) {
   return (
     <div className="space-y-5">
       {/* Export bar */}
-      <div className="rounded-3xl glass-card p-5 flex flex-wrap items-center justify-between gap-3 no-print">
+      <div className="rounded-xl glass-card p-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div>
           <h2 className="text-sm font-semibold text-white">Rapport Prépa — {summary.date}</h2>
           <p className="text-xs text-slate-400">
@@ -82,7 +82,7 @@ export function ReportsTab({ summary, sessions }: Props) {
       </div>
 
       {/* Printable Report Sheet */}
-      <div className="rounded-3xl glass-card p-5 sm:p-7 space-y-6 print-card">
+      <div className="rounded-xl glass-card p-5 sm:p-6 space-y-6 print-card">
         <div className="flex items-start justify-between border-b border-slate-800 pb-4">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-widest text-indigo-400">

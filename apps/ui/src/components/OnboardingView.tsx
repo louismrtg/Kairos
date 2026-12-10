@@ -160,7 +160,7 @@ export function OnboardingView({ onAuthenticated }: Props) {
 
   return (
     <div className="min-h-screen kairos-bg flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md sm:max-w-lg rounded-3xl glass-card p-6 sm:p-8">
+      <div className="w-full max-w-md sm:max-w-lg rounded-2xl glass-card p-6 sm:p-7">
         {/* Brand Header */}
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-lg">
