@@ -24,10 +24,18 @@ import org.json.JSONObject
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var store: LocalStore
+    private var webReady = false
+
+    companion object {
+        @Volatile
+        var pendingPairingUri: String? = null
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        capturePairingIntent(intent)
 
         store = LocalStore(this)
         SyncEngine.ensurePeriodicSyncScheduled(this)
@@ -39,10 +47,11 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         webView = WebView(this).apply {
+            fitsSystemWindows = true
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
-            setBackgroundColor(0xFF0B0F19.toInt())
+            setBackgroundColor(0xFF070A12.toInt())
 
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(
@@ -51,14 +60,46 @@ class MainActivity : AppCompatActivity() {
                 ): WebResourceResponse? {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    super.onPageFinished(view, url)
+                    webReady = true
+                    dispatchPendingPairingToJs()
+                }
             }
 
             addJavascriptInterface(KairosJsBridge(this@MainActivity, store), "KairosAndroid")
         }
 
         setContentView(webView)
-        // Loads the embedded @kairos/ui bundle packaged inside app/src/main/assets/www/
         webView.loadUrl("https://appassets.androidplatform.net/www/index.html")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        capturePairingIntent(intent)
+        if (webReady) {
+            dispatchPendingPairingToJs()
+        }
+    }
+
+    private fun capturePairingIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "kairos" && data.host == "pair") {
+            pendingPairingUri = data.toString()
+        }
+    }
+
+    private fun dispatchPendingPairingToJs() {
+        val uri = pendingPairingUri ?: return
+        val escaped = JSONObject.quote(uri)
+        webView.post {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('kairos-pair-uri', { detail: $escaped }));",
+                null
+            )
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -91,6 +132,13 @@ class KairosJsBridge(
 ) {
     @JavascriptInterface
     fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+    @JavascriptInterface
+    fun consumePendingPairingUri(): String {
+        val uri = MainActivity.pendingPairingUri ?: ""
+        MainActivity.pendingPairingUri = null
+        return uri
+    }
 
     @JavascriptInterface
     fun getStatusJson(): String {

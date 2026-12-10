@@ -72,6 +72,30 @@ describe('Kairos Time Analytics & Prépa Reports', () => {
         DEFAULT_RULES
       )
     ).toBe('social');
+
+    expect(
+      categorizeSession(
+        {
+          platform: 'windows',
+          appId: 'chrome.exe',
+          appName: 'Google Chrome',
+          windowTitle: 'Google Gemini - Google Chrome',
+        },
+        DEFAULT_RULES
+      )
+    ).toBe('social');
+
+    expect(
+      categorizeSession(
+        {
+          platform: 'android',
+          appId: 'com.google.android.apps.bard',
+          appName: 'Gemini',
+          windowTitle: null,
+        },
+        DEFAULT_RULES
+      )
+    ).toBe('social');
   });
 
   it('masks private window titles locally', () => {

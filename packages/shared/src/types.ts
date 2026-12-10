@@ -127,6 +127,7 @@ export interface DevicePairingPayload {
   v: 1;
   apiUrl: string;
   deviceId: string;
+  deviceName?: string;
   deviceToken: string;
   masterKeyBase64: string;
 }

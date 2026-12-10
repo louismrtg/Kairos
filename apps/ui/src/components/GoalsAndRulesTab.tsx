@@ -95,7 +95,7 @@ export function GoalsAndRulesTab({ settings, summary, onSaveSettings, saving }: 
   return (
     <div className="space-y-6">
       {/* Daily Recap Notification */}
-      <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+      <section className="rounded-3xl glass-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Bell className="w-5 h-5 text-indigo-400" />
@@ -141,7 +141,7 @@ export function GoalsAndRulesTab({ settings, summary, onSaveSettings, saving }: 
       </section>
 
       {/* Daily Goals */}
-      <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+      <section className="rounded-3xl glass-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <Target className="w-5 h-5 text-emerald-400" />
           <div>
@@ -234,7 +234,7 @@ export function GoalsAndRulesTab({ settings, summary, onSaveSettings, saving }: 
       </section>
 
       {/* Categorization Rules */}
-      <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+      <section className="rounded-3xl glass-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <Shield className="w-5 h-5 text-sky-400" />
           <div>

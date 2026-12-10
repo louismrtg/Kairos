@@ -22,6 +22,7 @@ export const DEFAULT_RULES: CategorizationRule[] = [
   { id: 'r-netflix', categoryId: 'media', platform: 'windows', titlePattern: 'netflix', priority: 95 },
   { id: 'r-insta-web', categoryId: 'social', platform: 'windows', titlePattern: 'instagram', priority: 95 },
   { id: 'r-tiktok-web', categoryId: 'social', platform: 'windows', titlePattern: 'tiktok', priority: 95 },
+  { id: 'r-gemini-web', categoryId: 'social', platform: 'windows', titlePattern: 'gemini', priority: 92 },
 
   // Dedicated Prépa / Notes / Code apps (Windows + Android)
   { id: 'r-anki', categoryId: 'prepa', platform: 'all', appPattern: 'anki', priority: 80 },
@@ -48,6 +49,8 @@ export const DEFAULT_RULES: CategorizationRule[] = [
   { id: 'r-x-twitter', categoryId: 'social', platform: 'all', appPattern: 'twitter', priority: 85 },
   { id: 'r-reddit', categoryId: 'social', platform: 'all', appPattern: 'reddit', priority: 85 },
   { id: 'r-yt-android', categoryId: 'media', platform: 'android', appPattern: 'com.google.android.youtube', priority: 90 },
+  { id: 'r-gemini-android', categoryId: 'social', platform: 'android', appPattern: 'com.google.android.apps.bard', priority: 92 },
+  { id: 'r-gemini-app', categoryId: 'social', platform: 'all', appPattern: 'gemini', priority: 91 },
   { id: 'r-steam', categoryId: 'media', platform: 'windows', appPattern: 'steam', priority: 85 },
 ];
 

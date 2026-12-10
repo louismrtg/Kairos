@@ -35,6 +35,7 @@ interface TauriCore {
 
 interface AndroidBridge {
   getAppVersion(): string;
+  consumePendingPairingUri?(): string;
   getStatusJson(): string;
   saveConfigJson(json: string): void;
   clearConfig(): void;
@@ -58,7 +59,16 @@ declare global {
 }
 
 const STORAGE_KEY = 'kairos_credentials_v1';
-const APP_FALLBACK_VERSION = '0.1.0';
+const APP_FALLBACK_VERSION = '0.2.0';
+
+export function consumePendingAndroidPairingUri(): string | null {
+  try {
+    const uri = window.KairosAndroid?.consumePendingPairingUri?.();
+    return uri && uri.trim().length > 0 ? uri.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 export function getHostEnvironment(): HostEnvironment {
   if (typeof window === 'undefined') return 'web';

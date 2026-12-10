@@ -169,11 +169,12 @@ export function encodePairingUri(payload: DevicePairingPayload): string {
  * Parses a Kairos pairing URI scanned from a QR code.
  */
 export function decodePairingUri(uri: string): DevicePairingPayload {
-  const trimmed = uri.trim();
-  if (!trimmed.startsWith('kairos://pair?d=')) {
-    throw new Error('Invalid Kairos pairing URI');
+  const cleaned = uri.replace(/\s+/g, '');
+  const idx = cleaned.indexOf('kairos://pair?d=');
+  if (idx === -1) {
+    throw new Error('Lien d’appairage invalide (doit commencer par kairos://pair?d=...)');
   }
-  const encoded = decodeURIComponent(trimmed.slice('kairos://pair?d='.length));
+  const encoded = decodeURIComponent(cleaned.slice(idx + 'kairos://pair?d='.length));
   const json = new TextDecoder().decode(base64ToBytes(encoded));
   const parsed = JSON.parse(json) as Partial<DevicePairingPayload>;
   if (
@@ -183,7 +184,7 @@ export function decodePairingUri(uri: string): DevicePairingPayload {
     typeof parsed.deviceToken !== 'string' ||
     typeof parsed.masterKeyBase64 !== 'string'
   ) {
-    throw new Error('Incomplete Kairos pairing payload');
+    throw new Error('Contenu du lien d’appairage incomplet.');
   }
   return parsed as DevicePairingPayload;
 }

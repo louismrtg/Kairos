@@ -1,6 +1,6 @@
 [package]
 name = "kairos-desktop"
-version = "0.1.1"
+version = "0.2.0"
 description = "Kairos — Suivi du temps multi-appareils chiffré de bout en bout (Windows 11)"
 authors = ["Kairos"]
 edition = "2021"
