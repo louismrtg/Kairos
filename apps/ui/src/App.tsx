@@ -3,6 +3,7 @@ import {
   buildDailySummary,
   createDefaultVaultSettings,
   decodePairingUri,
+  DEFAULT_SCHEDULE_RULES,
   formatDurationFr,
   type CategorizationRule,
   type DeviceInfo,
@@ -11,6 +12,8 @@ import {
 } from '@kairos/shared';
 import {
   Activity,
+  AlertTriangle,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -21,7 +24,9 @@ import {
   Smartphone,
   Tablet,
 } from 'lucide-react';
+import { CalendarTab } from '@/components/CalendarTab';
 import { DevicesAndUpdatesTab } from '@/components/DevicesAndUpdatesTab';
+import { FocusSessionCard } from '@/components/FocusSessionCard';
 import { GoalsAndRulesTab } from '@/components/GoalsAndRulesTab';
 import { HourlyChart } from '@/components/HourlyChart';
 import { OnboardingView } from '@/components/OnboardingView';
@@ -33,6 +38,7 @@ import {
   fetchSecurityEvents,
   listDevices,
   saveEncryptedSettings,
+  uploadManualFocusSession,
   type SecurityEventItem,
 } from '@/lib/apiClient';
 import { buildDemoSessionsForDate, DEMO_DEVICES } from '@/lib/demoData';
@@ -48,7 +54,7 @@ import {
   type StoredCredentials,
 } from '@/lib/nativeBridge';
 
-type TabKey = 'dashboard' | 'reports' | 'goals' | 'devices';
+type TabKey = 'dashboard' | 'calendar' | 'reports' | 'goals' | 'devices';
 
 function todayYmd(): string {
   const now = new Date();
@@ -82,6 +88,11 @@ function dayRangeIso(ymd: string): { fromIso: string; toIso: string } {
   return { fromIso: start.toISOString(), toIso: end.toISOString() };
 }
 
+function formatDeltaShort(deltaSec: number): string {
+  if (Math.abs(deltaSec) < 60) return 'idem vs veille';
+  return `${deltaSec > 0 ? '+' : '-'}${formatDurationFr(Math.abs(deltaSec))} vs veille`;
+}
+
 export function App() {
   const [creds, setCreds] = useState<StoredCredentials | null>(() => loadCredentials());
   const [tab, setTab] = useState<TabKey>('dashboard');
@@ -92,9 +103,10 @@ export function App() {
   const [settingsVersion, setSettingsVersion] = useState<number>(1);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [sessions, setSessions] = useState<UsageSession[]>([]);
+  const [prevSessions, setPrevSessions] = useState<UsageSession[]>([]);
   const [nativeStatus, setNativeStatus] = useState<NativeStatus>({
     host: 'web',
-    appVersion: '0.3.1',
+    appVersion: '0.4.0',
     trackingPaused: false,
     pendingLocalSessions: 0,
     lastNativeSyncAt: null,
@@ -117,6 +129,7 @@ export function App() {
     [settings.privacy]
   );
 
+  // Android QR deep-link listener
   useEffect(() => {
     const applyUri = (uri: string) => {
       try {
@@ -153,26 +166,31 @@ export function App() {
       try {
         const status = await getNativeStatus();
         setNativeStatus(status);
+        const prevDate = shiftDate(activeDate, -1);
 
         if (activeCreds.demoMode) {
           setDevices(DEMO_DEVICES);
           setSessions(buildDemoSessionsForDate(activeDate, currentSettings.rules));
+          setPrevSessions(buildDemoSessionsForDate(prevDate, currentSettings.rules));
           return;
         }
 
         const { fromIso, toIso } = dayRangeIso(activeDate);
-        const [res, sec] = await Promise.all([
+        const { fromIso: prevFrom, toIso: prevTo } = dayRangeIso(prevDate);
+        const [res, prevRes, sec] = await Promise.all([
           fetchDecryptedSessions(activeCreds, fromIso, toIso, currentSettings),
+          fetchDecryptedSessions(activeCreds, prevFrom, prevTo, currentSettings).catch(() => null),
           fetchSecurityEvents(activeCreds).catch(() => null),
         ]);
         setDevices(res.devices);
         setSessions(res.sessions);
+        setPrevSessions(prevRes?.sessions ?? []);
         if (sec) {
           setSecurityEvents(sec.events);
           setRecentSecurityAlerts(sec.recentAlerts);
         }
         if (res.decryptErrors > 0) {
-          const alertMsg = `Alerte intégrité E2EE : ${res.decryptErrors} session(s) rejetée(s) au déchiffrement (altération de paquet ou clé non concordante).`;
+          const alertMsg = `Alerte intégrité E2EE : ${res.decryptErrors} session(s) rejetée(s) au déchiffrement.`;
           setSecurityAlert(alertMsg);
           void sendTestNotification('Alerte Sécurité Kairos', alertMsg);
         } else {
@@ -187,6 +205,22 @@ export function App() {
     []
   );
 
+  // Android native Pull-to-Refresh listener
+  useEffect(() => {
+    const onPullRefresh = (ev: Event) => {
+      const msg = (ev as CustomEvent<string>).detail;
+      if (creds) {
+        void loadData(creds, dateStr, settings);
+      }
+      if (typeof msg === 'string' && msg) {
+        setBanner(msg);
+        setTimeout(() => setBanner(null), 3000);
+      }
+    };
+    window.addEventListener('kairos-pull-refresh', onPullRefresh);
+    return () => window.removeEventListener('kairos-pull-refresh', onPullRefresh);
+  }, [creds, dateStr, settings, loadData]);
+
   useEffect(() => {
     if (!creds) return;
     let cancelled = false;
@@ -197,10 +231,14 @@ export function App() {
         try {
           const s = await fetchDecryptedSettings(creds);
           if (!cancelled) {
-            loadedSettings = s.settings;
-            setSettings(s.settings);
+            loadedSettings = {
+              ...createDefaultVaultSettings(),
+              ...s.settings,
+              scheduleRules: s.settings.scheduleRules ?? DEFAULT_SCHEDULE_RULES,
+            };
+            setSettings(loadedSettings);
             setSettingsVersion(s.version);
-            await saveCredentials(creds, s.settings.privacy);
+            await saveCredentials(creds, loadedSettings.privacy);
           }
         } catch (err) {
           console.warn('[App] Could not fetch encrypted settings, using defaults:', err);
@@ -249,6 +287,20 @@ export function App() {
     } finally {
       setSavingSettings(false);
     }
+  };
+
+  const handleFinishFocusSession = async (params: {
+    label: string;
+    startedAt: string;
+    endedAt: string;
+  }) => {
+    if (!creds) return;
+    if (!creds.demoMode) {
+      await uploadManualFocusSession(creds, params);
+    }
+    await loadData(creds, dateStr, settings);
+    setBanner(`Session « ${params.label} » enregistrée dans ton historique Prépa !`);
+    setTimeout(() => setBanner(null), 3500);
   };
 
   const handleQuickRecategorize = async (
@@ -304,15 +356,29 @@ export function App() {
     return sessions.filter((s) => s.deviceId === deviceFilter);
   }, [sessions, deviceFilter]);
 
+  const filteredPrevSessions = useMemo(() => {
+    if (deviceFilter === 'all') return prevSessions;
+    return prevSessions.filter((s) => s.deviceId === deviceFilter);
+  }, [prevSessions, deviceFilter]);
+
   const filteredDevices = useMemo(() => {
     if (deviceFilter === 'all') return activeDevices;
     return activeDevices.filter((d) => d.id === deviceFilter);
   }, [activeDevices, deviceFilter]);
 
+  const scheduleRules = settings.scheduleRules ?? DEFAULT_SCHEDULE_RULES;
+
   const allDevicesSummary = useMemo(
     () =>
-      buildDailySummary(sessions, settings.categories, settings.goals, dateStr, settings.timeZone),
-    [sessions, settings, dateStr]
+      buildDailySummary(
+        sessions,
+        settings.categories,
+        settings.goals,
+        dateStr,
+        settings.timeZone,
+        scheduleRules
+      ),
+    [sessions, settings, dateStr, scheduleRules]
   );
 
   const summary = useMemo(
@@ -322,10 +388,23 @@ export function App() {
         settings.categories,
         settings.goals,
         dateStr,
-        settings.timeZone
+        settings.timeZone,
+        scheduleRules
       ),
-    [filteredSessions, settings, dateStr]
+    [filteredSessions, settings, dateStr, scheduleRules]
   );
+
+  const previousSummary = useMemo(() => {
+    if (filteredPrevSessions.length === 0) return null;
+    return buildDailySummary(
+      filteredPrevSessions,
+      settings.categories,
+      settings.goals,
+      shiftDate(dateStr, -1),
+      settings.timeZone,
+      scheduleRules
+    );
+  }, [filteredPrevSessions, settings, dateStr, scheduleRules]);
 
   if (!creds) {
     return <OnboardingView onAuthenticated={handleAuthenticated} />;
@@ -340,6 +419,12 @@ export function App() {
         icon: <Activity className="w-4 h-4" />,
       },
       {
+        key: 'calendar',
+        label: 'Calendrier',
+        shortLabel: 'Calendrier',
+        icon: <Calendar className="w-4 h-4" />,
+      },
+      {
         key: 'reports',
         label: 'Rapports',
         shortLabel: 'Rapports',
@@ -348,7 +433,7 @@ export function App() {
       {
         key: 'goals',
         label: 'Objectifs & Règles',
-        shortLabel: 'Règles',
+        shortLabel: 'Objectifs',
         icon: <SlidersHorizontal className="w-4 h-4" />,
       },
       {
@@ -367,6 +452,8 @@ export function App() {
   const neutralPct = Math.round((summary.neutralSec / splitTotal) * 100);
   const distPct = Math.max(0, 100 - prodPct - neutralPct);
 
+  const activeViolations = summary.scheduleViolations.filter((v) => v.violated);
+
   const renderDeviceIcon = (d: DeviceInfo) => {
     if (d.platform === 'windows') return <Laptop className="w-3.5 h-3.5 text-zinc-400 shrink-0" />;
     if (d.name.toLowerCase().includes('tab'))
@@ -376,10 +463,9 @@ export function App() {
 
   return (
     <div className="min-h-screen kairos-bg text-zinc-100 flex flex-col md:flex-row">
-      {/* DESKTOP / TABLET SIDEBAR — Pure Obsidian */}
+      {/* DESKTOP / TABLET SIDEBAR */}
       <aside className="hidden md:flex md:flex-col md:w-60 lg:w-64 shrink-0 border-r border-zinc-900 bg-[#08080a] p-4 justify-between sticky top-0 h-screen no-print">
         <div className="space-y-6 overflow-y-auto no-scrollbar">
-          {/* Brand */}
           <div className="flex items-center justify-between px-1.5 pt-1">
             <div className="flex items-center gap-2.5">
               <div className="h-7 w-7 rounded-md bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-sm">
@@ -392,7 +478,6 @@ export function App() {
             </span>
           </div>
 
-          {/* Nav */}
           <nav className="space-y-0.5">
             {navItems.map((item) => {
               const active = tab === item.key;
@@ -421,7 +506,6 @@ export function App() {
             })}
           </nav>
 
-          {/* Devices list */}
           <div className="space-y-1.5 pt-4 border-t border-zinc-900">
             <div className="px-2.5 text-[10px] font-medium uppercase tracking-wider text-zinc-600">
               Appareils
@@ -542,7 +626,7 @@ export function App() {
           </div>
         )}
 
-        {/* Top Bar: Title + Date Picker */}
+        {/* Date Picker Header (Dashboard & Reports) */}
         {(tab === 'dashboard' || tab === 'reports') && (
           <div className="space-y-2.5 no-print">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -626,10 +710,13 @@ export function App() {
           </div>
         )}
 
-        {/* TAB 1 : CLEAN PURE-BLACK DASHBOARD */}
+        {/* TAB 1 : DASHBOARD */}
         {tab === 'dashboard' && (
           <div className="space-y-4">
-            {/* 4-COLUMN HAIRLINE METRICS STRIP (Vercel/Linear style — zero glow, zero donut!) */}
+            {/* FOCUS WORK SESSION TIMER */}
+            <FocusSessionCard onFinishSession={handleFinishFocusSession} />
+
+            {/* 4-COLUMN HAIRLINE METRICS + COMPARISON VS YESTERDAY */}
             <section className="rounded-xl glass-card overflow-hidden">
               <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800/80">
                 <div className="p-4 sm:p-5">
@@ -651,7 +738,9 @@ export function App() {
                     {loading ? '…' : formatDurationFr(summary.productiveSec)}
                   </div>
                   <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
-                    Deep Work : {formatDurationFr(summary.longestDeepWorkSec)}
+                    {previousSummary
+                      ? formatDeltaShort(summary.productiveSec - previousSummary.productiveSec)
+                      : `Deep Work : ${formatDurationFr(summary.longestDeepWorkSec)}`}
                   </div>
                 </div>
 
@@ -664,7 +753,9 @@ export function App() {
                     {loading ? '…' : formatDurationFr(summary.distractionSec)}
                   </div>
                   <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
-                    Neutre : {formatDurationFr(summary.neutralSec)}
+                    {previousSummary
+                      ? formatDeltaShort(summary.distractionSec - previousSummary.distractionSec)
+                      : `Neutre : ${formatDurationFr(summary.neutralSec)}`}
                   </div>
                 </div>
 
@@ -674,12 +765,15 @@ export function App() {
                     {summary.focusScore !== null ? `${summary.focusScore}%` : '—'}
                   </div>
                   <div className="text-[11px] text-zinc-500 mt-1 tabular-nums">
-                    {summary.contextSwitches} changements d’app
+                    {previousSummary &&
+                    summary.focusScore !== null &&
+                    previousSummary.focusScore !== null
+                      ? `${summary.focusScore - previousSummary.focusScore >= 0 ? '+' : ''}${summary.focusScore - previousSummary.focusScore} pts vs veille`
+                      : `${summary.contextSwitches} switchs`}
                   </div>
                 </div>
               </div>
 
-              {/* Thin flat split bar + minimal goals footer */}
               <div className="px-4 sm:px-5 py-3 bg-[#08080a] border-t border-zinc-800/80 space-y-2.5">
                 <div className="h-1.5 rounded-full bg-zinc-900 overflow-hidden flex gap-px">
                   {prodPct > 0 && (
@@ -694,12 +788,12 @@ export function App() {
                 </div>
 
                 {summary.goalProgress.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px]">
                     {summary.goalProgress.map((gp) => (
                       <div key={gp.goal.id} className="flex items-center gap-2 text-zinc-400">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            gp.achieved ? 'bg-emerald-500' : 'bg-zinc-600'
+                            gp.achieved ? 'bg-emerald-500' : 'bg-red-500'
                           }`}
                         />
                         <span>{gp.goal.label}</span>
@@ -707,6 +801,23 @@ export function App() {
                           {formatDurationFr(gp.actualMinutes * 60)} /{' '}
                           {gp.goal.mode === 'min' ? '≥' : '≤'}{' '}
                           {formatDurationFr(gp.goal.targetMinutes * 60)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {activeViolations.length > 0 && (
+                  <div className="pt-1.5 border-t border-zinc-900 flex flex-wrap gap-2">
+                    {activeViolations.map((v) => (
+                      <div
+                        key={v.rule.id}
+                        className="inline-flex items-center gap-1.5 text-[11px] text-red-300 bg-red-950/50 border border-red-800/50 px-2.5 py-1 rounded-md"
+                      >
+                        <AlertTriangle className="w-3 h-3 text-red-400 shrink-0" />
+                        <span>
+                          {v.rule.label} : <strong>{v.totalMinutes} min</strong>
+                          {v.examples[0] ? ` (${v.examples[0]})` : ''}
                         </span>
                       </div>
                     ))}
@@ -724,7 +835,7 @@ export function App() {
               onQuickRecategorize={(session, catId) => void handleQuickRecategorize(session, catId)}
             />
 
-            {/* HOURLY CHART + TOP APPS TABLE */}
+            {/* HOURLY CHART + TOP APPS */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <HourlyChart
                 hourlyProductiveMin={summary.hourlyProductiveMin}
@@ -811,10 +922,28 @@ export function App() {
           </div>
         )}
 
-        {/* TAB 2 : REPORTS */}
-        {tab === 'reports' && <ReportsTab summary={summary} sessions={filteredSessions} />}
+        {/* TAB 2 : MONTHLY CALENDAR */}
+        {tab === 'calendar' && (
+          <CalendarTab
+            creds={creds}
+            settings={settings}
+            onSelectDate={(ymd) => {
+              setDateStr(ymd);
+              setTab('dashboard');
+            }}
+          />
+        )}
 
-        {/* TAB 3 : GOALS & RULES */}
+        {/* TAB 3 : REPORTS */}
+        {tab === 'reports' && (
+          <ReportsTab
+            summary={summary}
+            previousSummary={previousSummary}
+            sessions={filteredSessions}
+          />
+        )}
+
+        {/* TAB 4 : GOALS & SCHEDULE RULES */}
         {tab === 'goals' && (
           <GoalsAndRulesTab
             settings={settings}
@@ -824,7 +953,7 @@ export function App() {
           />
         )}
 
-        {/* TAB 4 : DEVICES & SECURITY */}
+        {/* TAB 5 : DEVICES & SECURITY */}
         {tab === 'devices' && (
           <DevicesAndUpdatesTab
             creds={creds}
@@ -839,8 +968,8 @@ export function App() {
         )}
       </main>
 
-      {/* MOBILE BOTTOM NAV — Flat native bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#08080a]/95 backdrop-blur-md border-t border-zinc-900 grid grid-cols-4 px-2 py-1.5 no-print">
+      {/* MOBILE BOTTOM NAV (5 tabs) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#08080a]/95 backdrop-blur-md border-t border-zinc-900 grid grid-cols-5 px-1 py-1.5 no-print">
         {navItems.map((item) => {
           const active = tab === item.key;
           return (
@@ -853,7 +982,7 @@ export function App() {
               }`}
             >
               {item.icon}
-              <span>{item.shortLabel}</span>
+              <span className="truncate max-w-full">{item.shortLabel}</span>
             </button>
           );
         })}

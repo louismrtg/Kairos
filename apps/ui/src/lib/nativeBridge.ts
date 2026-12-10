@@ -40,6 +40,8 @@ interface AndroidBridge {
   saveConfigJson(json: string): void;
   clearConfig(): void;
   syncNow(): string;
+  printPdf?(jobName: string): void;
+  exportFile?(filename: string, content: string, mimeType: string): string;
   openUsageAccessSettings(): void;
   openBatteryOptimizationSettings(): void;
   checkUpdateJson(): string;
@@ -59,7 +61,7 @@ declare global {
 }
 
 const STORAGE_KEY = 'kairos_credentials_v1';
-const APP_FALLBACK_VERSION = '0.3.1';
+const APP_FALLBACK_VERSION = '0.4.0';
 
 export function consumePendingAndroidPairingUri(): string | null {
   try {
@@ -255,4 +257,37 @@ export async function installAppUpdate(downloadUrl?: string): Promise<void> {
   } else if (host === 'android-app' && downloadUrl) {
     window.KairosAndroid?.installUpdate(downloadUrl);
   }
+}
+
+export async function exportTextFileNative(
+  filename: string,
+  content: string,
+  mimeType: string
+): Promise<string> {
+  const host = getHostEnvironment();
+  if (host === 'android-app' && window.KairosAndroid?.exportFile) {
+    return window.KairosAndroid.exportFile(filename, content, mimeType);
+  }
+  if (host === 'tauri-windows') {
+    return await tauriInvoke<string>('save_export_file', { filename, content });
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return `Téléchargement lancé : ${filename}`;
+}
+
+export function printReportPdf(jobName: string): void {
+  const host = getHostEnvironment();
+  if (host === 'android-app' && window.KairosAndroid?.printPdf) {
+    window.KairosAndroid.printPdf(jobName);
+    return;
+  }
+  window.print();
 }

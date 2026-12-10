@@ -133,6 +133,29 @@ fn send_test_notification(app: AppHandle, title: String, body: String) -> Result
 }
 
 #[tauri::command]
+fn save_export_file(filename: String, content: String) -> Result<String, String> {
+    let safe_name: String = filename
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let base_dir = directories::UserDirs::new()
+        .and_then(|u| u.download_dir().map(|p| p.to_path_buf()))
+        .unwrap_or_else(std::env::temp_dir);
+    let kairos_dir = base_dir.join("Kairos");
+    std::fs::create_dir_all(&kairos_dir).map_err(|e| format!("Création dossier échouée : {e}"))?;
+    let target = kairos_dir.join(&safe_name);
+    std::fs::write(&target, content.as_bytes())
+        .map_err(|e| format!("Écriture fichier échouée : {e}"))?;
+    Ok(format!("Enregistré dans {}", target.display()))
+}
+
+#[tauri::command]
 async fn check_for_update() -> Result<UpdateCheckResponse, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
@@ -322,6 +345,7 @@ pub fn run() {
             set_tracking_paused,
             configure_daily_recap,
             send_test_notification,
+            save_export_file,
             check_for_update,
             install_update
         ])

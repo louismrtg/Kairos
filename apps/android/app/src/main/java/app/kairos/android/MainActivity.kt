@@ -2,27 +2,41 @@ package app.kairos.android
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.PowerManager
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
 import android.provider.Settings
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import org.json.JSONObject
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
+    private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var store: LocalStore
     private var webReady = false
 
@@ -37,6 +51,15 @@ class MainActivity : AppCompatActivity() {
 
         capturePairingIntent(intent)
 
+        // Ensure crisp white status-bar & nav-bar icons on pure black #050507 background
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = 0xFF050507.toInt()
+        window.navigationBarColor = 0xFF08080A.toInt()
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         store = LocalStore(this)
         SyncEngine.ensurePeriodicSyncScheduled(this)
         DailyRecapHelper.ensureChannel(this)
@@ -46,12 +69,24 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
+        // Root container padded cleanly by exact Android system bar insets (battery/clock + gesture bar)
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(0xFF050507.toInt())
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
         webView = WebView(this).apply {
-            fitsSystemWindows = true
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
-            setBackgroundColor(0xFF070A12.toInt())
+            setBackgroundColor(0xFF050507.toInt())
 
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(
@@ -68,10 +103,45 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            addJavascriptInterface(KairosJsBridge(this@MainActivity, store), "KairosAndroid")
+            addJavascriptInterface(KairosJsBridge(this@MainActivity, this, store), "KairosAndroid")
         }
 
-        setContentView(webView)
+        // Native Pull-to-Refresh wrapping WebView (only activates at top of scroll)
+        swipeRefresh = SwipeRefreshLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setProgressBackgroundColorSchemeColor(0xFF18181B.toInt())
+            setColorSchemeColors(0xFFFAFAFA.toInt(), 0xFF3B82F6.toInt())
+            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+            setOnRefreshListener {
+                Thread {
+                    val result = SyncEngine.collectAndSync(this@MainActivity)
+                    runOnUiThread {
+                        val msg = JSONObject.quote(result.message)
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('kairos-pull-refresh', { detail: $msg }));",
+                            null
+                        )
+                        isRefreshing = false
+                    }
+                }.start()
+            }
+            addView(webView)
+        }
+
+        rootContainer.addView(swipeRefresh)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        setContentView(rootContainer)
         webView.loadUrl("https://appassets.androidplatform.net/www/index.html")
     }
 
@@ -127,9 +197,12 @@ class MainActivity : AppCompatActivity() {
 }
 
 class KairosJsBridge(
-    private val context: Context,
+    private val activity: AppCompatActivity,
+    private val webView: WebView,
     private val store: LocalStore
 ) {
+    private val context: Context = activity
+
     @JavascriptInterface
     fun getAppVersion(): String = BuildConfig.VERSION_NAME
 
@@ -169,6 +242,51 @@ class KairosJsBridge(
     fun syncNow(): String {
         val result = SyncEngine.collectAndSync(context)
         return result.message
+    }
+
+    @JavascriptInterface
+    fun printPdf(jobName: String) {
+        activity.runOnUiThread {
+            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                ?: return@runOnUiThread
+            val adapter = webView.createPrintDocumentAdapter(jobName.ifBlank { "Kairos-Rapport" })
+            printManager.print(
+                jobName.ifBlank { "Kairos-Rapport" },
+                adapter,
+                PrintAttributes.Builder().build()
+            )
+        }
+    }
+
+    @JavascriptInterface
+    fun exportFile(filename: String, content: String, mimeType: String): String {
+        return try {
+            val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Kairos")
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return "Erreur lors de la création du fichier."
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+                "Enregistré dans Téléchargements/Kairos/$safeName"
+            } else {
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Kairos"
+                ).apply { mkdirs() }
+                val file = File(dir, safeName)
+                file.writeText(content, Charsets.UTF_8)
+                "Enregistré dans Téléchargements/Kairos/$safeName"
+            }
+        } catch (e: Exception) {
+            "Erreur export : ${e.message}"
+        }
     }
 
     @JavascriptInterface

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CATEGORIES, DEFAULT_GOALS, DEFAULT_RULES } from '../defaults';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_GOALS,
+  DEFAULT_RULES,
+  DEFAULT_SCHEDULE_RULES,
+} from '../defaults';
 import {
   buildDailySummary,
   categorizeSession,
@@ -161,7 +166,8 @@ describe('Kairos Time Analytics & Prépa Reports', () => {
       DEFAULT_CATEGORIES,
       DEFAULT_GOALS,
       '2026-12-10',
-      'Europe/Paris'
+      'Europe/Paris',
+      DEFAULT_SCHEDULE_RULES
     );
 
     // Raw: 2h + 1h30 + 30m = 4h (14400s). Deduplicated: 08:00 -> 11:00 = 3h (10800s)
@@ -176,11 +182,16 @@ describe('Kairos Time Analytics & Prépa Reports', () => {
     expect(summary.perDeviceSec['Galaxy Tab S7+']).toBe(5400);
     expect(summary.perDeviceSec['Galaxy S21+']).toBe(1800);
 
-    // Distraction goal (<= 45 min) is achieved (30 min); Prépa goal (>= 4h) is not yet achieved (2h30)
+    // Phone distraction goal (<= 45 min) is achieved (30 min); Prépa goal (>= 4h) is not yet achieved (2h30)
     const prepaGoal = summary.goalProgress.find((g) => g.goal.id === 'goal-prepa-min');
-    const distGoal = summary.goalProgress.find((g) => g.goal.id === 'goal-distraction-max');
+    const phoneDistGoal = summary.goalProgress.find((g) => g.goal.id === 'goal-phone-distraction-max');
+    const pcDistGoal = summary.goalProgress.find((g) => g.goal.id === 'goal-pc-distraction-max');
     expect(prepaGoal?.achieved).toBe(false);
-    expect(distGoal?.achieved).toBe(true);
+    expect(phoneDistGoal?.achieved).toBe(true);
+    expect(phoneDistGoal?.actualMinutes).toBe(30);
+    expect(pcDistGoal?.achieved).toBe(true);
+    expect(pcDistGoal?.actualMinutes).toBe(0);
+    expect(summary.scheduleViolations.length).toBe(2);
 
     const md = generateMarkdownReport(summary);
     expect(md).toContain('# Rapport Kairos — 2026-12-10');

@@ -261,3 +261,49 @@ export async function fetchSecurityEvents(
 ): Promise<{ recentAlerts: number; events: SecurityEventItem[] }> {
   return apiFetch(creds.apiUrl, '/api/security/events', {}, creds.deviceToken);
 }
+
+export async function uploadManualFocusSession(
+  creds: StoredCredentials,
+  params: {
+    label: string;
+    startedAt: string;
+    endedAt: string;
+  }
+): Promise<void> {
+  const durationSec = Math.max(
+    1,
+    Math.round((Date.parse(params.endedAt) - Date.parse(params.startedAt)) / 1000)
+  );
+  const key = await importMasterKey(creds.masterKeyBase64);
+  const encryptedPayload = await encryptJson<DecryptedSessionPayload>(
+    {
+      appId: 'kairos.focus.session',
+      appName: params.label.trim() ? `Session — ${params.label.trim()}` : 'Session de travail',
+      windowTitle: null,
+      isAfk: false,
+    },
+    key
+  );
+  const clientEventId = `focus-${Date.parse(params.startedAt)}-${Math.random().toString(36).slice(2, 8)}`;
+
+  await apiFetch(
+    creds.apiUrl,
+    '/api/sync',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        appVersion: '0.4.0',
+        sessions: [
+          {
+            clientEventId,
+            startedAt: params.startedAt,
+            endedAt: params.endedAt,
+            durationSec,
+            encryptedPayload,
+          },
+        ],
+      }),
+    },
+    creds.deviceToken
+  );
+}

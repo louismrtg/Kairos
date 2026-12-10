@@ -1,4 +1,10 @@
-import type { Category, CategorizationRule, DailyGoal, VaultSettings } from './types';
+import type {
+  Category,
+  CategorizationRule,
+  DailyGoal,
+  ScheduleRule,
+  VaultSettings,
+} from './types';
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'prepa', name: 'Travail / Prépa', color: '#3B82F6', kind: 'productive', icon: 'book' },
@@ -12,6 +18,9 @@ export const DEFAULT_CATEGORIES: Category[] = [
 ];
 
 export const DEFAULT_RULES: CategorizationRule[] = [
+  // Manual Kairos Focus Sessions (always Prépa)
+  { id: 'r-focus-session', categoryId: 'prepa', platform: 'all', appPattern: 'kairos.focus.session', priority: 200 },
+
   // Browser title-based rules (high priority so Overleaf != YouTube/Gemini in Chrome/Brave/Edge)
   { id: 'r-overleaf', categoryId: 'prepa', platform: 'windows', titlePattern: 'overleaf', priority: 100 },
   { id: 'r-bibmath', categoryId: 'prepa', platform: 'windows', titlePattern: 'bibmath', priority: 100 },
@@ -93,20 +102,55 @@ export const DEFAULT_RULES: CategorizationRule[] = [
 export const DEFAULT_GOALS: DailyGoal[] = [
   {
     id: 'goal-prepa-min',
-    label: 'Travail / Prépa',
+    label: 'Travail / Prépa (PC + Tab)',
     targetType: 'kind',
     targetValue: 'productive',
+    deviceScope: 'all',
     mode: 'min',
     targetMinutes: 240,
     enabled: true,
   },
   {
-    id: 'goal-distraction-max',
-    label: 'Distractions',
+    id: 'goal-phone-distraction-max',
+    label: 'Distractions Téléphone',
     targetType: 'kind',
     targetValue: 'distraction',
+    deviceScope: 'phone',
     mode: 'max',
     targetMinutes: 45,
+    enabled: true,
+  },
+  {
+    id: 'goal-pc-distraction-max',
+    label: 'Distractions PC',
+    targetType: 'kind',
+    targetValue: 'distraction',
+    deviceScope: 'windows',
+    mode: 'max',
+    targetMinutes: 45,
+    enabled: true,
+  },
+];
+
+export const DEFAULT_SCHEDULE_RULES: ScheduleRule[] = [
+  {
+    id: 'sched-late-distraction',
+    label: 'Distractions tardives (après 22h30)',
+    type: 'too_late',
+    cutoffTime: '22:30',
+    kindFilter: 'distraction',
+    deviceScope: 'all',
+    thresholdMinutes: 5,
+    enabled: true,
+  },
+  {
+    id: 'sched-early-distraction',
+    label: 'Distractions trop tôt (avant 08h00)',
+    type: 'too_early',
+    cutoffTime: '08:00',
+    kindFilter: 'distraction',
+    deviceScope: 'phone',
+    thresholdMinutes: 5,
     enabled: true,
   },
 ];
@@ -118,6 +162,7 @@ export function createDefaultVaultSettings(): VaultSettings {
     categories: DEFAULT_CATEGORIES,
     rules: DEFAULT_RULES,
     goals: DEFAULT_GOALS,
+    scheduleRules: DEFAULT_SCHEDULE_RULES,
     privacy: {
       maskTitleKeywords: ['navigation privée', 'inprivate', 'incognito', 'banque', 'impots.gouv', 'bitwarden'],
       ignoredAppIds: ['LockApp.exe', 'SearchHost.exe', 'ShellExperienceHost.exe', 'com.sec.android.app.launcher'],

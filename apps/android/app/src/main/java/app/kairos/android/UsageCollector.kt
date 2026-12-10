@@ -12,7 +12,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Reconstructs exact foreground app intervals from Android's native UsageStatsManager events.
- * Zero continuous battery drain: Android itself logs ACTIVITY_RESUMED / ACTIVITY_PAUSED at ms precision.
+ * Detects Gemini explicitly even when launched inside Google's quicksearchbox (`*robin*`/`*bard*`/`*gemini*`).
  */
 object UsageCollector {
     private val DEFAULT_IGNORED_PACKAGES = setOf(
@@ -21,6 +21,27 @@ object UsageCollector {
         "com.google.android.apps.nexuslauncher",
         "com.android.launcher3"
     )
+
+    private const val GOOGLE_APP_PKG = "com.google.android.googlequicksearchbox"
+    private const val GEMINI_VIRTUAL_PKG = "com.google.android.apps.bard"
+
+    private fun resolveEffectiveApp(rawPkg: String, className: String?): Pair<String, String?> {
+        if (rawPkg == GEMINI_VIRTUAL_PKG) {
+            return GEMINI_VIRTUAL_PKG to "Gemini"
+        }
+        if (rawPkg == GOOGLE_APP_PKG && !className.isNullOrBlank()) {
+            val lower = className.lowercase()
+            if (
+                lower.contains("robin") ||
+                lower.contains("gemini") ||
+                lower.contains("bard") ||
+                lower.contains("assistant.surfaces.voice")
+            ) {
+                return GEMINI_VIRTUAL_PKG to "Gemini"
+            }
+        }
+        return rawPkg to null
+    }
 
     fun hasUsageStatsPermission(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -47,14 +68,14 @@ object UsageCollector {
 
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val nowMs = System.currentTimeMillis()
-        // Overlap 2 min to cleanly catch sessions spanning previous cursor without duplicates
         val lastCursor = store.getLastEventCursorMs()
         val queryStart = (lastCursor - 2 * 60 * 1000L).coerceAtLeast(nowMs - 7L * 86_400_000L)
 
         val events = usm.queryEvents(queryStart, nowMs) ?: return 0
         val event = UsageEvents.Event()
 
-        var activePkg: String? = null
+        var activeAppId: String? = null
+        var activeExplicitName: String? = null
         var activeStartMs: Long = 0L
         var latestEventMs = lastCursor
         var collectedCount = 0
@@ -62,17 +83,16 @@ object UsageCollector {
         val pm = context.packageManager
         val labelCache = mutableMapOf<String, String>()
 
-        fun emitSession(pkg: String, startMs: Long, endMs: Long) {
+        fun emitSession(appId: String, explicitName: String?, startMs: Long, endMs: Long) {
             val durationSec = (endMs - startMs) / 1000L
             if (durationSec < 2L) return
-            if (pkg in DEFAULT_IGNORED_PACKAGES || cfg.ignoredAppIds.any { it.equals(pkg, true) }) {
+            if (appId in DEFAULT_IGNORED_PACKAGES || cfg.ignoredAppIds.any { it.equals(appId, true) }) {
                 return
             }
 
-            val appName = labelCache.getOrPut(pkg) { resolveAppLabel(pm, pkg) }
-            val encrypted = KairosCrypto.encryptSessionPayload(pkg, appName, cfg.masterKeyBase64)
-            // Deterministic clientEventId per (package, startMs) guarantees 0 duplicates across re-scans
-            val clientEventId = "and-${pkg.hashCode().toUInt()}-$startMs"
+            val appName = explicitName ?: labelCache.getOrPut(appId) { resolveAppLabel(pm, appId) }
+            val encrypted = KairosCrypto.encryptSessionPayload(appId, appName, cfg.masterKeyBase64)
+            val clientEventId = "and-${appId.hashCode().toUInt()}-$startMs"
 
             store.upsertSession(
                 PendingSession(
@@ -90,39 +110,45 @@ object UsageCollector {
             events.getNextEvent(event)
             val ts = event.timeStamp
             if (ts > latestEventMs) latestEventMs = ts
-            val pkg = event.packageName ?: continue
+            val rawPkg = event.packageName ?: continue
+            val (effectiveAppId, explicitName) = resolveEffectiveApp(rawPkg, event.className)
 
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (activePkg != null && activePkg != pkg && activeStartMs > 0L && ts > activeStartMs) {
-                        emitSession(activePkg!!, activeStartMs, ts)
+                    if (activeAppId != null && activeAppId != effectiveAppId && activeStartMs > 0L && ts > activeStartMs) {
+                        emitSession(activeAppId!!, activeExplicitName, activeStartMs, ts)
                     }
-                    if (activePkg != pkg) {
-                        activePkg = pkg
+                    if (activeAppId != effectiveAppId) {
+                        activeAppId = effectiveAppId
+                        activeExplicitName = explicitName
                         activeStartMs = ts
                     }
                 }
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    if (activePkg == pkg && activeStartMs > 0L && ts > activeStartMs) {
-                        emitSession(pkg, activeStartMs, ts)
-                        activePkg = null
+                    // Close when matching effectiveAppId OR when Google quicksearchbox pauses while Gemini was active
+                    val matchesActive = activeAppId == effectiveAppId ||
+                        (rawPkg == GOOGLE_APP_PKG && activeAppId == GEMINI_VIRTUAL_PKG)
+                    if (matchesActive && activeAppId != null && activeStartMs > 0L && ts > activeStartMs) {
+                        emitSession(activeAppId!!, activeExplicitName, activeStartMs, ts)
+                        activeAppId = null
+                        activeExplicitName = null
                         activeStartMs = 0L
                     }
                 }
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                    if (activePkg != null && activeStartMs > 0L && ts > activeStartMs) {
-                        emitSession(activePkg!!, activeStartMs, ts)
-                        activePkg = null
+                    if (activeAppId != null && activeStartMs > 0L && ts > activeStartMs) {
+                        emitSession(activeAppId!!, activeExplicitName, activeStartMs, ts)
+                        activeAppId = null
+                        activeExplicitName = null
                         activeStartMs = 0L
                     }
                 }
             }
         }
 
-        // If an app is still open right now, emit up to nowMs (idempotent clientEventId will extend it next sync!)
-        if (activePkg != null && activeStartMs > 0L && nowMs > activeStartMs + 2000L) {
-            emitSession(activePkg!!, activeStartMs, nowMs)
+        if (activeAppId != null && activeStartMs > 0L && nowMs > activeStartMs + 2000L) {
+            emitSession(activeAppId!!, activeExplicitName, activeStartMs, nowMs)
         }
 
         store.setLastEventCursorMs(latestEventMs.coerceAtLeast(nowMs - 60_000L))
@@ -130,6 +156,7 @@ object UsageCollector {
     }
 
     private fun resolveAppLabel(pm: PackageManager, pkg: String): String {
+        if (pkg == GEMINI_VIRTUAL_PKG) return "Gemini"
         return try {
             val info = pm.getApplicationInfo(pkg, 0)
             pm.getApplicationLabel(info).toString().ifBlank { pkg }

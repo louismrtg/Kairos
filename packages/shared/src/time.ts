@@ -6,7 +6,11 @@ import type {
   DailyGoal,
   DailySummary,
   DevicePlatform,
+  GoalDeviceScope,
   GoalProgress,
+  ReportExportOptions,
+  ScheduleRule,
+  ScheduleViolation,
   TimeInterval,
   TimelineBlock,
   UsageSession,
@@ -214,15 +218,49 @@ export function buildTimelineBlocks(
   });
 }
 
+function getLocalMinuteOfDay(isoDate: string, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone,
+  }).formatToParts(new Date(isoDate));
+  const hRaw = Number.parseInt(parts.find((p) => p.type === 'hour')?.value ?? '0', 10);
+  const mRaw = Number.parseInt(parts.find((p) => p.type === 'minute')?.value ?? '0', 10);
+  const h = hRaw === 24 ? 0 : hRaw;
+  return h * 60 + mRaw;
+}
+
+function parseHmToMinutes(hm: string): number {
+  const [hStr, mStr] = hm.split(':');
+  const h = Math.max(0, Math.min(23, Number.parseInt(hStr ?? '0', 10) || 0));
+  const m = Math.max(0, Math.min(59, Number.parseInt(mStr ?? '0', 10) || 0));
+  return h * 60 + m;
+}
+
+export function matchesDeviceScope(
+  session: Pick<UsageSession, 'platform' | 'deviceName'>,
+  scope?: GoalDeviceScope
+): boolean {
+  if (!scope || scope === 'all') return true;
+  const nameLower = (session.deviceName ?? '').toLowerCase();
+  const isTablet = nameLower.includes('tab') || nameLower.includes('ipad');
+  if (scope === 'windows') return session.platform === 'windows';
+  if (scope === 'tablet') return session.platform === 'android' && isTablet;
+  if (scope === 'phone') return session.platform === 'android' && !isTablet;
+  return true;
+}
+
 /**
- * Computes complete daily analytics (deduplicated totals, focus score, deep work, goals, timeline).
+ * Computes complete daily analytics (deduplicated totals, focus score, deep work, goals, schedule rules, timeline).
  */
 export function buildDailySummary(
   sessions: UsageSession[],
   categories: Category[],
   goals: DailyGoal[],
   date: string,
-  timeZone = 'Europe/Paris'
+  timeZone = 'Europe/Paris',
+  scheduleRules: ScheduleRule[] = []
 ): DailySummary {
   const categoryMap = new Map<string, Category>(categories.map((c) => [c.id, c]));
   const active = sessions
@@ -353,15 +391,23 @@ export function buildDailySummary(
   const goalProgress: GoalProgress[] = goals
     .filter((g) => g.enabled)
     .map((goal) => {
-      let sec = 0;
-      if (goal.targetType === 'kind') {
-        if (goal.targetValue === 'productive') sec = productiveSec;
-        else if (goal.targetValue === 'distraction') sec = distractionSec;
-        else sec = neutralSec;
-      } else {
-        const catItem = byCategory.find((c) => c.categoryId === goal.targetValue);
-        sec = catItem?.deduplicatedSec ?? 0;
+      const matchingIntervals: TimeInterval[] = [];
+      for (const s of active) {
+        if (!matchesDeviceScope(s, goal.deviceScope)) continue;
+        const cat = categoryMap.get(s.categoryId);
+        const kind = cat?.kind ?? 'neutral';
+        const targetMatch =
+          goal.targetType === 'kind'
+            ? kind === goal.targetValue
+            : s.categoryId === goal.targetValue;
+        if (!targetMatch) continue;
+        const startMs = Date.parse(s.startedAt);
+        const endMs = Date.parse(s.endedAt);
+        if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+          matchingIntervals.push({ startMs, endMs });
+        }
       }
+      const sec = computeDeduplicatedDurationSec(matchingIntervals);
       const actualMinutes = Math.round(sec / 60);
       const achieved =
         goal.mode === 'min'
@@ -373,6 +419,50 @@ export function buildDailySummary(
           : 100;
 
       return { goal, actualMinutes, progressPercent, achieved };
+    });
+
+  const scheduleViolations: ScheduleViolation[] = scheduleRules
+    .filter((r) => r.enabled)
+    .map((rule) => {
+      const cutoffMin = parseHmToMinutes(rule.cutoffTime);
+      const violatingIntervals: TimeInterval[] = [];
+      const examples: string[] = [];
+
+      for (const s of active) {
+        if (!matchesDeviceScope(s, rule.deviceScope)) continue;
+        const cat = categoryMap.get(s.categoryId);
+        const kind = cat?.kind ?? 'neutral';
+        if (rule.kindFilter !== 'all' && kind !== rule.kindFilter) continue;
+
+        const startMin = getLocalMinuteOfDay(s.startedAt, timeZone);
+        const endMin = getLocalMinuteOfDay(s.endedAt, timeZone);
+
+        const matchesTime =
+          rule.type === 'too_early'
+            ? startMin < cutoffMin
+            : startMin >= cutoffMin || endMin >= cutoffMin;
+
+        if (matchesTime) {
+          const startMs = Date.parse(s.startedAt);
+          const endMs = Date.parse(s.endedAt);
+          if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+            violatingIntervals.push({ startMs, endMs });
+            if (examples.length < 4) {
+              examples.push(
+                `${formatLocalHm(s.startedAt, timeZone)} ${s.appName} (${s.deviceName ?? s.deviceId})`
+              );
+            }
+          }
+        }
+      }
+
+      const totalMinutes = Math.round(computeDeduplicatedDurationSec(violatingIntervals) / 60);
+      return {
+        rule,
+        totalMinutes,
+        violated: totalMinutes >= Math.max(1, rule.thresholdMinutes),
+        examples,
+      };
     });
 
   return {
@@ -392,48 +482,107 @@ export function buildDailySummary(
     hourlyProductiveMin: hourlyProductiveSec.map((s) => Math.round(s / 60)),
     hourlyDistractionMin: hourlyDistractionSec.map((s) => Math.round(s / 60)),
     goalProgress,
+    scheduleViolations,
     timelineBlocks,
   };
 }
 
 /**
- * Generates a clean French Markdown report (Prépa daily recap).
+ * Generates a clean French Markdown report (Prépa daily recap) with optional sections & comparison.
  */
-export function generateMarkdownReport(summary: DailySummary): string {
+export function generateMarkdownReport(
+  summary: DailySummary,
+  options?: Partial<ReportExportOptions>,
+  previousSummary?: DailySummary | null
+): string {
+  const opts: ReportExportOptions = {
+    includeSummary: true,
+    includeComparison: true,
+    includeCharts: true,
+    includeGoalsAndSchedule: true,
+    includeTopApps: true,
+    includeTimeline: true,
+    ...options,
+  };
+
   const lines: string[] = [];
   lines.push(`# Rapport Kairos — ${summary.date}`);
   lines.push('');
-  lines.push('## Synthèse');
-  lines.push(`- **Temps réel dédupliqué (multi-appareils)** : ${formatDurationFr(summary.deduplicatedTotalSec)}`);
-  lines.push(`- **Temps cumulé brut** : ${formatDurationFr(summary.rawTotalSec)}`);
-  lines.push(`- **Travail / Prépa** : ${formatDurationFr(summary.productiveSec)}`);
-  lines.push(`- **Distraction** : ${formatDurationFr(summary.distractionSec)}`);
-  lines.push(`- **Score de focus** : ${summary.focusScore !== null ? `${summary.focusScore} %` : 'N/A'}`);
-  lines.push(`- **Plus longue session Deep Work** : ${formatDurationFr(summary.longestDeepWorkSec)}`);
-  lines.push(`- **Changements de contexte** : ${summary.contextSwitches}`);
-  lines.push('');
 
-  if (Object.keys(summary.perDeviceSec).length > 0) {
-    lines.push('## Par appareil');
-    for (const [device, sec] of Object.entries(summary.perDeviceSec)) {
-      lines.push(`- **${device}** : ${formatDurationFr(sec)}`);
+  if (opts.includeSummary) {
+    lines.push('## Synthèse');
+    lines.push(`- **Temps réel dédupliqué (multi-appareils)** : ${formatDurationFr(summary.deduplicatedTotalSec)}`);
+    lines.push(`- **Temps cumulé brut** : ${formatDurationFr(summary.rawTotalSec)}`);
+    lines.push(`- **Travail / Prépa** : ${formatDurationFr(summary.productiveSec)}`);
+    lines.push(`- **Distraction** : ${formatDurationFr(summary.distractionSec)}`);
+    lines.push(`- **Score de focus** : ${summary.focusScore !== null ? `${summary.focusScore} %` : 'N/A'}`);
+    lines.push(`- **Plus longue session Deep Work** : ${formatDurationFr(summary.longestDeepWorkSec)}`);
+    lines.push(`- **Changements de contexte** : ${summary.contextSwitches}`);
+    lines.push('');
+
+    if (Object.keys(summary.perDeviceSec).length > 0) {
+      lines.push('### Par appareil');
+      for (const [device, sec] of Object.entries(summary.perDeviceSec)) {
+        lines.push(`- **${device}** : ${formatDurationFr(sec)}`);
+      }
+      lines.push('');
+    }
+  }
+
+  if (opts.includeComparison && previousSummary) {
+    const deltaProd = summary.productiveSec - previousSummary.productiveSec;
+    const deltaDist = summary.distractionSec - previousSummary.distractionSec;
+    const fmtDelta = (sec: number) => `${sec >= 0 ? '+' : '-'}${formatDurationFr(Math.abs(sec))}`;
+    lines.push(`## Comparaison vs ${previousSummary.date}`);
+    lines.push(`- **Travail / Prépa** : ${fmtDelta(deltaProd)}`);
+    lines.push(`- **Distractions** : ${fmtDelta(deltaDist)}`);
+    if (summary.focusScore !== null && previousSummary.focusScore !== null) {
+      const df = summary.focusScore - previousSummary.focusScore;
+      lines.push(`- **Score de focus** : ${df >= 0 ? '+' : ''}${df} pts`);
     }
     lines.push('');
   }
 
-  if (summary.goalProgress.length > 0) {
-    lines.push('## Objectifs du jour');
-    for (const gp of summary.goalProgress) {
-      const icon = gp.achieved ? '✅' : '❌';
-      const op = gp.goal.mode === 'min' ? '≥' : '≤';
-      lines.push(
-        `- ${icon} **${gp.goal.label}** : ${formatDurationFr(gp.actualMinutes * 60)} (objectif ${op} ${formatDurationFr(gp.goal.targetMinutes * 60)})`
-      );
+  if (opts.includeCharts) {
+    lines.push('## Activité horaire (graphique)');
+    lines.push('```text');
+    for (let h = 6; h < 24; h++) {
+      const p = summary.hourlyProductiveMin[h] ?? 0;
+      const d = summary.hourlyDistractionMin[h] ?? 0;
+      if (p === 0 && d === 0) continue;
+      const pBar = '█'.repeat(Math.min(20, Math.round(p / 3)));
+      const dBar = '░'.repeat(Math.min(20, Math.round(d / 3)));
+      lines.push(`${String(h).padStart(2, '0')}h | ${pBar}${dBar} (${p}m Prépa / ${d}m Distr.)`);
     }
+    lines.push('```');
     lines.push('');
   }
 
-  if (summary.topApps.length > 0) {
+  if (opts.includeGoalsAndSchedule) {
+    if (summary.goalProgress.length > 0) {
+      lines.push('## Objectifs du jour');
+      for (const gp of summary.goalProgress) {
+        const icon = gp.achieved ? '✅' : '❌';
+        const op = gp.goal.mode === 'min' ? '≥' : '≤';
+        lines.push(
+          `- ${icon} **${gp.goal.label}** : ${formatDurationFr(gp.actualMinutes * 60)} (objectif ${op} ${formatDurationFr(gp.goal.targetMinutes * 60)})`
+        );
+      }
+      lines.push('');
+    }
+    if (summary.scheduleViolations.length > 0) {
+      lines.push('## Règles horaires (trop tôt / trop tard)');
+      for (const sv of summary.scheduleViolations) {
+        const icon = sv.violated ? '⚠️' : '✅';
+        lines.push(
+          `- ${icon} **${sv.rule.label}** : ${sv.totalMinutes} min${sv.examples.length > 0 ? ` (${sv.examples.join(', ')})` : ''}`
+        );
+      }
+      lines.push('');
+    }
+  }
+
+  if (opts.includeTopApps && summary.topApps.length > 0) {
     lines.push('## Top Applications');
     lines.push('| Application | Durée | Appareils |');
     lines.push('| :--- | ---: | :--- |');
@@ -443,7 +592,7 @@ export function generateMarkdownReport(summary: DailySummary): string {
     lines.push('');
   }
 
-  if (summary.timelineBlocks.length > 0) {
+  if (opts.includeTimeline && summary.timelineBlocks.length > 0) {
     lines.push('## Journal Chronologique');
     for (const b of summary.timelineBlocks) {
       const start = formatLocalHm(b.startedAt, summary.timeZone);

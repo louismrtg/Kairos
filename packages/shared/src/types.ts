@@ -80,16 +80,43 @@ export interface CategorizationRule {
   priority: number;
 }
 
+export type GoalDeviceScope = 'all' | 'windows' | 'phone' | 'tablet';
+
 export interface DailyGoal {
   id: string;
   label: string;
   /** Target category kind or specific categoryId */
   targetType: 'kind' | 'category';
   targetValue: string; // CategoryKind or Category.id
+  /** Optional device scope: all devices combined, PC, Phone, or Tablet */
+  deviceScope?: GoalDeviceScope;
   /** 'min' = at least X minutes (e.g. Prépa >= 240 min), 'max' = at most X minutes (e.g. Distraction <= 45 min) */
   mode: 'min' | 'max';
   targetMinutes: number;
   enabled: boolean;
+}
+
+export interface ScheduleRule {
+  id: string;
+  label: string;
+  /** 'too_early' triggers for activity BEFORE cutoffTime; 'too_late' triggers AFTER cutoffTime */
+  type: 'too_early' | 'too_late';
+  /** Local time in HH:MM format, e.g. "07:30" or "22:30" */
+  cutoffTime: string;
+  /** Which activity kind to watch */
+  kindFilter: 'all' | 'productive' | 'distraction';
+  /** Which device scope to watch */
+  deviceScope: GoalDeviceScope;
+  /** Minimum total minutes in forbidden window to trigger alert (default 5) */
+  thresholdMinutes: number;
+  enabled: boolean;
+}
+
+export interface ScheduleViolation {
+  rule: ScheduleRule;
+  totalMinutes: number;
+  violated: boolean;
+  examples: string[]; // e.g. "23:12 Instagram (Galaxy S21+)"
 }
 
 export interface PrivacySettings {
@@ -116,6 +143,7 @@ export interface VaultSettings {
   categories: Category[];
   rules: CategorizationRule[];
   goals: DailyGoal[];
+  scheduleRules?: ScheduleRule[];
   privacy: PrivacySettings;
   dailyRecap: DailyRecapNotificationSettings;
 }
@@ -209,5 +237,15 @@ export interface DailySummary {
   hourlyProductiveMin: number[]; // length 24
   hourlyDistractionMin: number[]; // length 24
   goalProgress: GoalProgress[];
+  scheduleViolations: ScheduleViolation[];
   timelineBlocks: TimelineBlock[];
+}
+
+export interface ReportExportOptions {
+  includeSummary: boolean;
+  includeComparison: boolean;
+  includeCharts: boolean;
+  includeGoalsAndSchedule: boolean;
+  includeTopApps: boolean;
+  includeTimeline: boolean;
 }
