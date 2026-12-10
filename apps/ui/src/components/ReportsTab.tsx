@@ -57,7 +57,7 @@ export function ReportsTab({ summary, sessions }: Props) {
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white px-3.5 py-2 text-xs font-semibold text-zinc-950 transition"
           >
             <Printer className="w-3.5 h-3.5" />
             Exporter PDF

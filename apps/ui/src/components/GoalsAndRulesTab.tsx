@@ -225,7 +225,7 @@ export function GoalsAndRulesTab({ settings, summary, onSaveSettings, saving }: 
           <button
             type="submit"
             disabled={saving}
-            className="sm:col-span-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center py-2"
+            className="sm:col-span-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 flex items-center justify-center py-2"
             title="Ajouter l'objectif"
           >
             <Plus className="w-4 h-4" />
@@ -284,7 +284,7 @@ export function GoalsAndRulesTab({ settings, summary, onSaveSettings, saving }: 
           <button
             type="submit"
             disabled={saving}
-            className="sm:col-span-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center py-2"
+            className="sm:col-span-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 flex items-center justify-center py-2"
             title="Ajouter la règle"
           >
             <Plus className="w-4 h-4" />

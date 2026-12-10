@@ -99,8 +99,8 @@ fn get_tracker_status(state: State<'_, AppState>) -> TrackerStatusResponse {
 }
 
 #[tauri::command]
-async fn sync_now(state: State<'_, AppState>) -> Result<String, String> {
-    sync::sync_pending_once(&state.store).await
+async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
+    sync::sync_pending_once(Some(&app), &state.store).await
 }
 
 #[tauri::command]
@@ -231,7 +231,7 @@ pub fn run() {
             let _ = app.autolaunch().enable();
 
             tracker::spawn_tracker(Arc::clone(&store_for_setup), Arc::clone(&paused_for_setup));
-            sync::spawn_sync_loop(Arc::clone(&store_for_setup));
+            sync::spawn_sync_loop(app.handle().clone(), Arc::clone(&store_for_setup));
             recap::spawn_daily_recap_scheduler(app.handle().clone(), Arc::clone(&store_for_setup));
 
             let open_item = MenuItem::with_id(app, "open", "Ouvrir Kairos", true, None::<&str>)?;
@@ -262,8 +262,9 @@ pub fn run() {
                     }
                     "sync" => {
                         let s = Arc::clone(&store_menu);
+                        let h = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            let _ = sync::sync_pending_once(&s).await;
+                            let _ = sync::sync_pending_once(Some(&h), &s).await;
                         });
                     }
                     "toggle_pause" => {
@@ -274,7 +275,7 @@ pub fn run() {
                         let s = Arc::clone(&store_menu);
                         let handle = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            let _ = sync::sync_pending_once(&s).await;
+                            let _ = sync::sync_pending_once(Some(&handle), &s).await;
                             handle.exit(0);
                         });
                     }

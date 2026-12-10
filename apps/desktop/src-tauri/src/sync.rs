@@ -3,6 +3,8 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
+use tauri::AppHandle;
+use tauri_plugin_notification::NotificationExt;
 
 const SYNC_INTERVAL_SECS: u64 = 300; // Every 5 minutes automatically
 const MAX_BATCH_SIZE: usize = 250;
@@ -32,21 +34,49 @@ struct SyncResponse {
     duplicates: i64,
 }
 
-pub fn spawn_sync_loop(store: Arc<LocalStore>) {
+pub fn spawn_sync_loop(app: AppHandle, store: Arc<LocalStore>) {
     tauri::async_runtime::spawn(async move {
-        // Initial short delay after boot so network stack is ready
         tokio::time::sleep(Duration::from_secs(20)).await;
         loop {
-            let _ = sync_pending_once(&store).await;
+            let _ = sync_pending_once(Some(&app), &store).await;
             tokio::time::sleep(Duration::from_secs(SYNC_INTERVAL_SECS)).await;
         }
     });
 }
 
-pub async fn sync_pending_once(store: &LocalStore) -> Result<String, String> {
+fn is_tls_interception_error(err: &reqwest::Error) -> bool {
+    let msg = format!("{err:?} {err}").to_lowercase();
+    msg.contains("tls")
+        || msg.contains("ssl")
+        || msg.contains("cert")
+        || msg.contains("handshake")
+        || msg.contains("invalidpeer")
+        || msg.contains("unknownissuer")
+}
+
+fn notify_interception(app: Option<&AppHandle>, reason: &str) {
+    if let Some(handle) = app {
+        let _ = handle
+            .notification()
+            .builder()
+            .title("Alerte Sécurité Kairos — Interception bloquée")
+            .body(reason)
+            .show();
+    }
+}
+
+pub async fn sync_pending_once(app: Option<&AppHandle>, store: &LocalStore) -> Result<String, String> {
     let Some(cfg) = store.load_config() else {
         return Ok("Non configuré — en attente de connexion.".into());
     };
+
+    let base_url = cfg.api_url.trim_end_matches('/');
+    let is_local = base_url.starts_with("http://localhost") || base_url.starts_with("http://127.0.0.1");
+    if !is_local && !base_url.starts_with("https://") {
+        let msg = "Connexion non chiffrée (HTTP) bloquée. Kairos exige HTTPS strict.";
+        notify_interception(app, msg);
+        return Err(msg.into());
+    }
 
     let batch = store.fetch_unsynced_batch(MAX_BATCH_SIZE)?;
     if batch.is_empty() {
@@ -70,19 +100,42 @@ pub async fn sync_pending_once(store: &LocalStore) -> Result<String, String> {
             .collect(),
     };
 
-    let endpoint = format!("{}/api/sync", cfg.api_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
+    let endpoint = format!("{base_url}/api/sync");
+    // Hardened HTTP client: Mozilla webpki roots (rejects local MITM proxy CAs), TLS >= 1.2, no system proxy
+    let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
+        .min_tls_version(reqwest::tls::Version::TLS_1_2)
+        .no_proxy();
+    if !is_local {
+        builder = builder.https_only(true);
+    }
+    let client = builder
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
-    let res = client
+    let res = match client
         .post(&endpoint)
         .bearer_auth(&cfg.device_token)
         .json(&payload)
         .send()
         .await
-        .map_err(|e| format!("Serveur injoignable (mode hors-ligne conservé) : {e}"))?;
+    {
+        Ok(r) => r,
+        Err(e) => {
+            if is_tls_interception_error(&e) {
+                let alert = "Certificat TLS invalide ou tentative d'interception (MITM) détectée. Envoi bloqué, aucune donnée transmise.";
+                notify_interception(app, alert);
+                return Err(format!("ALERTE SÉCURITÉ : {alert}"));
+            }
+            return Err(format!("Serveur injoignable (tampon local conservé) : {e}"));
+        }
+    };
+
+    if res.status().as_u16() == 401 {
+        let alert = "Token d'appareil refusé ou révoqué. Vérifie ton onglet Sécurité.";
+        notify_interception(app, alert);
+        return Err(alert.into());
+    }
 
     if !res.status().is_success() {
         let status = res.status();

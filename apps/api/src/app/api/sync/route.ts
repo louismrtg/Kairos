@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { devices, encryptedSessions, getDb, syncLogs } from '@/db';
 import { authenticateDevice } from '@/lib/auth';
 import { corsPreflight, errorResponse, jsonResponse } from '@/lib/http';
+import { recordSecurityEvent } from '@/lib/security';
 import { syncBatchRequestSchema } from '@/lib/validation';
 
 export function OPTIONS(request: Request) {
@@ -12,6 +13,11 @@ export async function POST(request: Request) {
   try {
     const device = await authenticateDevice(request);
     if (!device) {
+      await recordSecurityEvent(request, {
+        eventType: 'INVALID_TOKEN',
+        severity: 'warning',
+        details: 'Tentative de synchronisation avec un token invalide ou révoqué.',
+      });
       return errorResponse(request, 401, 'UNAUTHORIZED', 'Token d’appareil manquant, invalide ou révoqué.');
     }
 

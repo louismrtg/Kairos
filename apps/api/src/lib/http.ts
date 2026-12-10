@@ -37,6 +37,10 @@ export function buildCorsHeaders(request: Request): Headers {
   headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Kairos-Setup-Secret');
   headers.set('Access-Control-Max-Age', '86400');
   headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'no-referrer');
+  headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+  headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   return headers;
 }
 

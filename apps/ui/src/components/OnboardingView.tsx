@@ -162,31 +162,31 @@ export function OnboardingView({ onAuthenticated }: Props) {
     <div className="min-h-screen kairos-bg flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md sm:max-w-lg rounded-3xl glass-card p-6 sm:p-8">
         {/* Brand Header */}
-        <div className="flex items-center gap-3.5 mb-6">
-          <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/25 flex items-center justify-center text-white font-black text-xl">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-lg">
             K
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">Kairos</h1>
-            <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+            <h1 className="text-xl font-bold tracking-tight text-white">Kairos</h1>
+            <p className="text-xs text-zinc-400 flex items-center gap-1.5 mt-0.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              Suivi du temps Prépa • Chiffrement E2EE AES-256
+              Chiffrement E2EE AES-256-GCM
             </p>
           </div>
         </div>
 
         {/* Mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 bg-black/40 p-1 rounded-2xl border border-white/[0.06] mb-6 text-xs font-medium">
+        <div className="grid grid-cols-3 gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 mb-6 text-xs font-medium">
           <button
             type="button"
             onClick={() => {
               setMode('pair');
               setError(null);
             }}
-            className={`py-2.5 rounded-xl transition ${
+            className={`py-2 rounded-lg transition ${
               mode === 'pair'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-zinc-800 text-white'
+                : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
             Appairer (QR)
@@ -197,10 +197,10 @@ export function OnboardingView({ onAuthenticated }: Props) {
               setMode('setup');
               setError(null);
             }}
-            className={`py-2.5 rounded-xl transition ${
+            className={`py-2 rounded-lg transition ${
               mode === 'setup'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-zinc-800 text-white'
+                : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
             Créer le coffre
@@ -211,10 +211,10 @@ export function OnboardingView({ onAuthenticated }: Props) {
               setMode('login');
               setError(null);
             }}
-            className={`py-2.5 rounded-xl transition ${
+            className={`py-2 rounded-lg transition ${
               mode === 'login'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-100'
+                ? 'bg-zinc-800 text-white'
+                : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
             Connexion
@@ -258,7 +258,7 @@ export function OnboardingView({ onAuthenticated }: Props) {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-100 hover:bg-white py-2.5 text-sm font-semibold text-zinc-950 transition"
             >
               Connecter cet appareil
               <ArrowRight className="w-4 h-4" />
@@ -360,7 +360,7 @@ export function OnboardingView({ onAuthenticated }: Props) {
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition"
+              className="w-full rounded-xl bg-zinc-100 hover:bg-white disabled:opacity-60 py-2.5 text-sm font-semibold text-zinc-950 transition"
             >
               {busy ? 'Initialisation...' : 'Initialiser mon coffre Kairos'}
             </button>
@@ -423,7 +423,7 @@ export function OnboardingView({ onAuthenticated }: Props) {
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition"
+              className="w-full rounded-xl bg-zinc-100 hover:bg-white disabled:opacity-60 py-2.5 text-sm font-semibold text-zinc-950 transition"
             >
               {busy ? 'Connexion...' : 'Se connecter au coffre'}
             </button>

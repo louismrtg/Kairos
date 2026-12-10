@@ -129,16 +129,16 @@ export function TimelineGantt({
         </div>
 
         {/* Zoom presets */}
-        <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.06] overflow-x-auto no-scrollbar no-print">
+        <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-lg border border-zinc-800 overflow-x-auto no-scrollbar no-print">
           {RANGE_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setPresetId(p.id)}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition ${
                 presetId === p.id
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-100'
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               {p.label}
@@ -265,7 +265,7 @@ export function TimelineGantt({
 
       {/* Selected Session Inspector + 1-Click Reclassify */}
       {selected && (
-        <div className="mt-4 rounded-2xl bg-indigo-950/35 border border-indigo-400/30 p-4 space-y-3">
+        <div className="mt-4 rounded-xl bg-zinc-950 border border-zinc-700 p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-300 font-medium tabular-nums">

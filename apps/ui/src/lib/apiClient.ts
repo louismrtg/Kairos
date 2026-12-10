@@ -245,3 +245,19 @@ export async function revokeDevice(creds: StoredCredentials, deviceId: string): 
     creds.deviceToken
   );
 }
+
+export interface SecurityEventItem {
+  id: string;
+  eventType: string;
+  severity: 'info' | 'warning' | 'critical';
+  deviceId: string | null;
+  ipAddress: string | null;
+  details: string | null;
+  createdAt: string;
+}
+
+export async function fetchSecurityEvents(
+  creds: StoredCredentials
+): Promise<{ recentAlerts: number; events: SecurityEventItem[] }> {
+  return apiFetch(creds.apiUrl, '/api/security/events', {}, creds.deviceToken);
+}

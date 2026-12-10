@@ -36,8 +36,10 @@ import { TimelineGantt } from '@/components/TimelineGantt';
 import {
   fetchDecryptedSessions,
   fetchDecryptedSettings,
+  fetchSecurityEvents,
   listDevices,
   saveEncryptedSettings,
+  type SecurityEventItem,
 } from '@/lib/apiClient';
 import { buildDemoSessionsForDate, DEMO_DEVICES } from '@/lib/demoData';
 import {
@@ -46,6 +48,7 @@ import {
   getNativeStatus,
   loadCredentials,
   saveCredentials,
+  sendTestNotification,
   triggerNativeSync,
   type NativeStatus,
   type StoredCredentials,
@@ -107,6 +110,9 @@ export function App() {
   const [syncing, setSyncing] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [securityAlert, setSecurityAlert] = useState<string | null>(null);
+  const [securityEvents, setSecurityEvents] = useState<SecurityEventItem[]>([]);
+  const [recentSecurityAlerts, setRecentSecurityAlerts] = useState<number>(0);
 
   const handleAuthenticated = useCallback(
     async (newCreds: StoredCredentials) => {
@@ -162,13 +168,22 @@ export function App() {
         }
 
         const { fromIso, toIso } = dayRangeIso(activeDate);
-        const res = await fetchDecryptedSessions(activeCreds, fromIso, toIso, currentSettings);
+        const [res, sec] = await Promise.all([
+          fetchDecryptedSessions(activeCreds, fromIso, toIso, currentSettings),
+          fetchSecurityEvents(activeCreds).catch(() => null),
+        ]);
         setDevices(res.devices);
         setSessions(res.sessions);
+        if (sec) {
+          setSecurityEvents(sec.events);
+          setRecentSecurityAlerts(sec.recentAlerts);
+        }
         if (res.decryptErrors > 0) {
-          setBanner(
-            `${res.decryptErrors} session(s) non déchiffrées (vérifie la clé E2EE sur l’appareil source).`
-          );
+          const alertMsg = `Alerte intégrité E2EE : ${res.decryptErrors} session(s) rejetée(s) au déchiffrement (altération de paquet ou clé non concordante).`;
+          setSecurityAlert(alertMsg);
+          void sendTestNotification('Alerte Sécurité Kairos', alertMsg);
+        } else {
+          setSecurityAlert(null);
         }
       } catch (err) {
         setBanner(err instanceof Error ? err.message : 'Erreur de chargement');
@@ -373,20 +388,20 @@ export function App() {
           {/* Brand */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/25 flex items-center justify-center text-white font-black text-base">
+              <div className="h-8 w-8 rounded-lg bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-sm">
                 K
               </div>
               <div>
-                <div className="font-bold text-base tracking-tight text-white leading-none">
+                <div className="font-semibold text-sm tracking-tight text-white leading-none">
                   Kairos
                 </div>
                 <div className="flex items-center gap-1.5 mt-1">
                   {creds.demoMode ? (
-                    <span className="text-[10px] font-semibold text-amber-300">Mode Démo</span>
+                    <span className="text-[10px] font-medium text-amber-300">Mode Démo</span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400">
-                      <ShieldCheck className="w-3 h-3" />
-                      E2EE • v{nativeStatus.appVersion}
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-zinc-400">
+                      <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                      E2EE · v{nativeStatus.appVersion}
                     </span>
                   )}
                 </div>
@@ -403,14 +418,21 @@ export function App() {
                   key={item.key}
                   type="button"
                   onClick={() => setTab(item.key)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs font-medium transition ${
                     active
-                      ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                      ? 'bg-zinc-800 text-white'
+                      : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
                   }`}
                 >
-                  {item.icon}
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-2.5">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {item.key === 'devices' && recentSecurityAlerts > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[10px] font-semibold">
+                      {recentSecurityAlerts}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -474,25 +496,25 @@ export function App() {
             type="button"
             onClick={handleSyncNow}
             disabled={syncing}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 py-2.5 text-xs font-semibold text-white transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 py-2 text-xs font-semibold transition"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-indigo-400 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Synchronisation...' : 'Synchroniser maintenant'}
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Synchronisation...' : 'Synchroniser'}
           </button>
         </div>
       </aside>
 
       {/* MOBILE TOP BAR (S21+ / Tablet Portrait) */}
-      <header className="md:hidden sticky top-0 z-30 backdrop-blur-xl bg-[#070a12]/85 border-b border-white/[0.07] px-4 py-3 flex items-center justify-between gap-2 no-print">
+      <header className="md:hidden sticky top-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 flex items-center justify-between gap-2 no-print">
         <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-black text-sm shadow">
+          <div className="h-7 w-7 rounded-lg bg-zinc-100 flex items-center justify-center text-zinc-950 font-black text-xs">
             K
           </div>
           <div>
-            <div className="font-bold text-sm leading-none text-white">Kairos</div>
-            <div className="text-[10px] text-emerald-400 flex items-center gap-1 mt-0.5">
-              <ShieldCheck className="w-2.5 h-2.5" />
-              {creds.demoMode ? 'Mode Démo' : `E2EE • v${nativeStatus.appVersion}`}
+            <div className="font-semibold text-sm leading-none text-white">Kairos</div>
+            <div className="text-[10px] text-zinc-400 flex items-center gap-1 mt-0.5">
+              <ShieldCheck className="w-2.5 h-2.5 text-emerald-500" />
+              {creds.demoMode ? 'Mode Démo' : `E2EE · v${nativeStatus.appVersion}`}
             </div>
           </div>
         </div>
@@ -501,23 +523,37 @@ export function App() {
           type="button"
           onClick={handleSyncNow}
           disabled={syncing}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.07] border border-white/10 px-3 py-1.5 text-xs font-medium text-white active:scale-95 transition"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 active:scale-95 transition"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-indigo-400 ${syncing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 text-zinc-400 ${syncing ? 'animate-spin' : ''}`} />
           <span>{syncing ? 'Synchro…' : 'Sync'}</span>
         </button>
       </header>
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-28 md:pb-10 max-w-6xl w-full mx-auto space-y-5">
+        {/* Critical Security / Tampering Alert Banner */}
+        {securityAlert && (
+          <div className="rounded-xl bg-rose-950/70 border border-rose-500/50 px-4 py-3 text-xs text-rose-100 flex items-center justify-between gap-3 no-print">
+            <span className="font-medium">{securityAlert}</span>
+            <button
+              type="button"
+              onClick={() => setTab('devices')}
+              className="rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 px-2.5 py-1 text-[11px] font-semibold text-white shrink-0"
+            >
+              Journal sécurité
+            </button>
+          </div>
+        )}
+
         {/* Toast Banner */}
         {banner && (
-          <div className="rounded-2xl bg-indigo-500/15 border border-indigo-400/30 px-4 py-3 text-xs text-indigo-100 flex items-center justify-between gap-3 no-print">
+          <div className="rounded-xl bg-zinc-900 border border-zinc-700 px-4 py-2.5 text-xs text-zinc-100 flex items-center justify-between gap-3 no-print">
             <span>{banner}</span>
             <button
               type="button"
               onClick={() => setBanner(null)}
-              className="text-indigo-300 hover:text-white font-bold px-1"
+              className="text-zinc-400 hover:text-white font-bold px-1"
             >
               ×
             </button>
@@ -583,10 +619,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setDeviceFilter('all')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition ${
                   deviceFilter === 'all'
-                    ? 'bg-indigo-600 border-indigo-500 text-white shadow'
-                    : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                    ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-300'
                 }`}
               >
                 Tous ({activeDevices.length})
@@ -596,10 +632,10 @@ export function App() {
                   key={d.id}
                   type="button"
                   onClick={() => setDeviceFilter(d.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition inline-flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition inline-flex items-center gap-1.5 ${
                     deviceFilter === d.id
-                      ? 'bg-indigo-600 border-indigo-500 text-white shadow'
-                      : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300'
                   }`}
                 >
                   {renderDeviceIcon(d)}
@@ -872,6 +908,8 @@ export function App() {
             creds={creds}
             devices={devices}
             nativeStatus={nativeStatus}
+            securityEvents={securityEvents}
+            recentSecurityAlerts={recentSecurityAlerts}
             onRefreshDevices={handleRefreshDevices}
             onSyncNow={handleSyncNow}
             onLogout={handleLogout}
@@ -879,8 +917,8 @@ export function App() {
         )}
       </main>
 
-      {/* FLOATING GLASS BOTTOM NAVIGATION (Mobile S21+ / Tablet Portrait) */}
-      <nav className="md:hidden fixed bottom-3 left-3 right-3 z-30 rounded-2xl bg-[#0d1220]/90 backdrop-blur-xl border border-white/[0.1] shadow-2xl grid grid-cols-4 p-1.5 no-print">
+      {/* BOTTOM NAVIGATION (Mobile S21+ / Tablet Portrait) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-t border-zinc-800 grid grid-cols-4 px-2 py-1.5 no-print">
         {navItems.map((item) => {
           const active = tab === item.key;
           return (
@@ -888,10 +926,10 @@ export function App() {
               key={item.key}
               type="button"
               onClick={() => setTab(item.key)}
-              className={`py-2 rounded-xl flex flex-col items-center gap-1 text-[10px] font-semibold transition ${
+              className={`py-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-medium transition ${
                 active
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                  : 'text-slate-400 active:text-white'
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-500 active:text-white'
               }`}
             >
               {item.icon}

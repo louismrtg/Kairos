@@ -1,4 +1,4 @@
-export const revalidate = 180; // Refresh latest GitHub release every 3 minutes
+export const revalidate = 180;
 
 interface GhAsset {
   name: string;
@@ -8,14 +8,12 @@ interface GhAsset {
 
 interface GhRelease {
   tag_name: string;
-  published_at: string;
   html_url: string;
   assets: GhAsset[];
 }
 
 interface ReleaseSummary {
   version: string;
-  publishedDate: string | null;
   releaseUrl: string;
   windowsExeUrl: string;
   windowsExeSizeMb: string | null;
@@ -28,8 +26,7 @@ const FALLBACK_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases/latest
 
 async function fetchLatestRelease(): Promise<ReleaseSummary> {
   const fallback: ReleaseSummary = {
-    version: 'v0.2.0',
-    publishedDate: null,
+    version: 'v0.3.0',
     releaseUrl: FALLBACK_RELEASES_URL,
     windowsExeUrl: FALLBACK_RELEASES_URL,
     windowsExeSizeMb: null,
@@ -55,13 +52,6 @@ async function fetchLatestRelease(): Promise<ReleaseSummary> {
 
     return {
       version: data.tag_name || fallback.version,
-      publishedDate: data.published_at
-        ? new Date(data.published_at).toLocaleDateString('fr-FR', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          })
-        : null,
       releaseUrl: data.html_url || FALLBACK_RELEASES_URL,
       windowsExeUrl: winAsset?.browser_download_url ?? data.html_url ?? FALLBACK_RELEASES_URL,
       windowsExeSizeMb: winAsset ? `${(winAsset.size / (1024 * 1024)).toFixed(1)} Mo` : null,
@@ -75,313 +65,164 @@ async function fetchLatestRelease(): Promise<ReleaseSummary> {
   }
 }
 
+function WindowsLogo() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M3 5.55 10.94 4.5v7.07H3V5.55Zm8.94-1.19L21 3v8.57h-9.06V4.36ZM3 12.43h7.94v7.07L3 18.45v-6.02Zm8.94 0H21V21l-9.06-1.36v-7.21Z" />
+    </svg>
+  );
+}
+
+function AndroidLogo() {
+  return (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M17.523 15.341a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm-11.046 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm11.405-6.02 1.997-3.46a.416.416 0 0 0-.152-.567.416.416 0 0 0-.568.152L17.136 8.95C15.6 8.25 13.86 7.86 12 7.86c-1.86 0-3.6.39-5.136 1.09L4.84 5.446a.416.416 0 0 0-.568-.152.416.416 0 0 0-.152.567l1.997 3.46C2.688 11.186.343 14.658 0 18.76h24c-.344-4.102-2.688-7.574-6.118-9.439Z" />
+    </svg>
+  );
+}
+
+function GitHubLogo() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.03 11.03 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.07.79 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+    </svg>
+  );
+}
+
+function DownloadArrow() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ color: '#71717a', flexShrink: 0 }}
+    >
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 21h14" />
+    </svg>
+  );
+}
+
 export default async function HomePage() {
   const rel = await fetchLatestRelease();
 
   return (
-    <main
-      style={{
-        maxWidth: 920,
-        margin: '0 auto',
-        padding: '48px 20px 64px',
-        boxSizing: 'border-box',
-      }}
-    >
-      {/* Top Status Pill */}
-      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '6px 14px',
-            borderRadius: 999,
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-            border: '1px solid rgba(16, 185, 129, 0.28)',
-            fontSize: 12,
-            fontWeight: 600,
-            color: '#6ee7b7',
-          }}
-        >
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              backgroundColor: '#10b981',
-              boxShadow: '0 0 8px #10b981',
-            }}
-          />
-          Serveur E2EE actif (Europe • Francfort) · Dernière version {rel.version}
-        </div>
-      </div>
-
-      {/* Hero Header */}
-      <div style={{ textAlign: 'center', marginBottom: 42 }}>
-        <div
-          style={{
-            width: 64,
-            height: 64,
-            margin: '0 auto 18px',
-            borderRadius: 18,
-            background: 'linear-gradient(135deg, #6366f1, #7c3aed)',
-            boxShadow: '0 14px 35px -8px rgba(99, 102, 241, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 30,
-            fontWeight: 900,
-            color: '#ffffff',
-          }}
-        >
-          K
-        </div>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'clamp(28px, 5vw, 44px)',
-            fontWeight: 800,
-            letterSpacing: '-0.03em',
-            color: '#ffffff',
-          }}
-        >
-          Kairos
-        </h1>
-        <p
-          style={{
-            margin: '12px auto 0',
-            maxWidth: 560,
-            fontSize: 15,
-            lineHeight: 1.65,
-            color: '#94a3b8',
-          }}
-        >
-          Ton espace personnel de suivi du temps Prépa synchronisé entre ton PC Windows 11, ton
-          téléphone et ta tablette Android — chiffré de bout en bout en AES-256-GCM.
-        </p>
-      </div>
-
-      {/* Download Cards Grid */}
+    <main style={{ width: '100%', maxWidth: 420, padding: '24px 20px' }}>
+      {/* Clean Header */}
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-          gap: 20,
-          marginBottom: 32,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 24,
         }}
       >
-        {/* Windows 11 Card */}
-        <section
-          style={{
-            borderRadius: 24,
-            padding: 28,
-            background: 'rgba(255, 255, 255, 0.03)',
-            border: '1px solid rgba(255, 255, 255, 0.09)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 20,
-          }}
-        >
-          <div>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 12,
-                fontWeight: 600,
-                color: '#a5b4fc',
-                marginBottom: 10,
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-              }}
-            >
-              Windows 11 • Natif Rust
-            </div>
-            <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: '#ffffff' }}>
-              Application PC (.exe)
-            </h2>
-            <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.6, color: '#94a3b8' }}>
-              Suivi précis par application et titre de fenêtre, détection d’inactivité (AFK), icône
-              discrète près de l’horloge et synchronisation automatique toutes les 5 min.
-            </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              background: '#fafafa',
+              color: '#09090b',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              fontSize: 16,
+            }}
+          >
+            K
           </div>
-
-          <div>
-            <a
-              href={rel.windowsExeUrl}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '13px 18px',
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, #4f46e5, #7c3aed)',
-                color: '#ffffff',
-                textDecoration: 'none',
-                fontWeight: 700,
-                fontSize: 14,
-                boxShadow: '0 10px 25px -8px rgba(99, 102, 241, 0.55)',
-              }}
-            >
-              Télécharger pour Windows ({rel.version})
-            </a>
-            <div style={{ marginTop: 10, fontSize: 11, color: '#64748b', textAlign: 'center' }}>
-              Installeur NSIS 64-bit{rel.windowsExeSizeMb ? ` • ${rel.windowsExeSizeMb}` : ''} •
-              Mises à jour 1 clic intégrées
-            </div>
-          </div>
-        </section>
-
-        {/* Android Card */}
-        <section
-          style={{
-            borderRadius: 24,
-            padding: 28,
-            background: 'rgba(255, 255, 255, 0.03)',
-            border: '1px solid rgba(255, 255, 255, 0.09)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 20,
-          }}
-        >
-          <div>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 12,
-                fontWeight: 600,
-                color: '#6ee7b7',
-                marginBottom: 10,
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-              }}
-            >
-              Android • Téléphone & Tablette
-            </div>
-            <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, color: '#ffffff' }}>
-              Application Android (.apk)
-            </h2>
-            <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.6, color: '#94a3b8' }}>
-              Un seul APK pour ton Samsung S21+ et ta Galaxy Tab S7+. Collecte native économe en
-              batterie, appairage instantané par QR code et rapports Prépa complets.
-            </p>
-          </div>
-
-          <div>
-            <a
-              href={rel.androidApkUrl}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '13px 18px',
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, #059669, #0d9488)',
-                color: '#ffffff',
-                textDecoration: 'none',
-                fontWeight: 700,
-                fontSize: 14,
-                boxShadow: '0 10px 25px -8px rgba(16, 185, 129, 0.45)',
-              }}
-            >
-              Télécharger l’APK Android ({rel.version})
-            </a>
-            <div style={{ marginTop: 10, fontSize: 11, color: '#64748b', textAlign: 'center' }}>
-              Android 8+ (One UI){rel.androidApkSizeMb ? ` • ${rel.androidApkSizeMb}` : ''} • Auto-update
-              intégré
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* Quick 3-step Setup Strip */}
-      <section
-        style={{
-          borderRadius: 24,
-          padding: '22px 26px',
-          background: 'rgba(255, 255, 255, 0.02)',
-          border: '1px solid rgba(255, 255, 255, 0.07)',
-        }}
-      >
-        <div
+          <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>Kairos</span>
+        </div>
+        <span
           style={{
             fontSize: 12,
-            fontWeight: 700,
-            color: '#cbd5e1',
-            textTransform: 'uppercase',
-            letterSpacing: '0.08em',
-            marginBottom: 14,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            color: '#a1a1aa',
+            padding: '3px 8px',
+            borderRadius: 6,
+            background: '#18181b',
+            border: '1px solid #27272a',
           }}
         >
-          Mise en route rapide (S21+ & Tab S7+)
-        </div>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-            gap: 16,
-            fontSize: 13,
-            lineHeight: 1.55,
-            color: '#94a3b8',
-          }}
-        >
-          <div>
-            <strong style={{ color: '#e2e8f0' }}>1. Installe l’APK</strong>
-            <br />
-            Si Play Protect affiche un avertissement (app perso hors Store), touche{' '}
-            <em>Plus de détails → Installer quand même</em>.
-          </div>
-          <div>
-            <strong style={{ color: '#e2e8f0' }}>2. Scanne le QR Code du PC</strong>
-            <br />
-            Dans Kairos PC (<em>Appareils & MàJ</em>), génère un QR code et pointe l’appareil photo
-            Samsung → <em>Ouvrir avec Kairos</em>.
-          </div>
-          <div>
-            <strong style={{ color: '#e2e8f0' }}>3. Active les 2 réglages One UI</strong>
-            <br />
-            Autorise <em>Accès aux données d’utilisation</em> et mets la batterie sur{' '}
-            <em>Non restreinte</em>.
-          </div>
-        </div>
-      </section>
+          {rel.version}
+        </span>
+      </div>
 
-      {/* Footer */}
+      {/* Direct Download Buttons */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <a href={rel.windowsExeUrl} className="dl-btn">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ color: '#e4e4e7', display: 'flex' }}>
+              <WindowsLogo />
+            </span>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#fafafa' }}>
+                Télécharger pour Windows
+              </div>
+              <div style={{ fontSize: 12, color: '#71717a', marginTop: 2 }}>
+                Windows 11 (.exe){rel.windowsExeSizeMb ? ` · ${rel.windowsExeSizeMb}` : ''}
+              </div>
+            </div>
+          </div>
+          <DownloadArrow />
+        </a>
+
+        <a href={rel.androidApkUrl} className="dl-btn">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ color: '#e4e4e7', display: 'flex' }}>
+              <AndroidLogo />
+            </span>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#fafafa' }}>
+                Télécharger pour Android
+              </div>
+              <div style={{ fontSize: 12, color: '#71717a', marginTop: 2 }}>
+                Android (.apk){rel.androidApkSizeMb ? ` · ${rel.androidApkSizeMb}` : ''}
+              </div>
+            </div>
+          </div>
+          <DownloadArrow />
+        </a>
+      </div>
+
+      {/* Minimal Footer */}
       <footer
         style={{
-          marginTop: 28,
+          marginTop: 22,
+          paddingTop: 16,
+          borderTop: '1px solid #18181b',
           display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 12,
-          fontSize: 12,
-          color: '#64748b',
+          justifyContent: 'space-between',
         }}
       >
-        <span>
-          Kairos {rel.version}
-          {rel.publishedDate ? ` · Publié le ${rel.publishedDate}` : ''}
-        </span>
-        <div style={{ display: 'flex', gap: 16 }}>
-          <a href="/api/health" style={{ color: '#94a3b8', textDecoration: 'none' }}>
-            Statut API
-          </a>
-          <a href={rel.releaseUrl} style={{ color: '#94a3b8', textDecoration: 'none' }}>
-            Toutes les versions (GitHub)
-          </a>
-        </div>
+        <a href="/api/health" className="meta-link">
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              background: '#22c55e',
+              display: 'inline-block',
+            }}
+          />
+          Statut API
+        </a>
+
+        <a href={rel.releaseUrl} className="meta-link">
+          <GitHubLogo />
+          <span>{rel.version}</span>
+        </a>
       </footer>
     </main>
   );

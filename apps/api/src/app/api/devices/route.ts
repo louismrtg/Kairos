@@ -2,6 +2,7 @@ import { desc } from 'drizzle-orm';
 import { devices, getDb } from '@/db';
 import { authenticateDevice, generateDeviceToken, hashToken } from '@/lib/auth';
 import { corsPreflight, errorResponse, jsonResponse } from '@/lib/http';
+import { recordSecurityEvent } from '@/lib/security';
 import { createDeviceSchema } from '@/lib/validation';
 
 export function OPTIONS(request: Request) {
@@ -77,6 +78,15 @@ export async function POST(request: Request) {
         createdAt: devices.createdAt,
         revokedAt: devices.revokedAt,
       });
+
+    if (created) {
+      await recordSecurityEvent(request, {
+        eventType: 'DEVICE_PAIRED',
+        severity: 'info',
+        deviceId: created.id,
+        details: `Nouvel appareil créé : ${created.name} (${created.platform})`,
+      });
+    }
 
     return jsonResponse(
       request,

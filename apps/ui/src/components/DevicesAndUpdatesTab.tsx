@@ -16,7 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { createPairedDevice, revokeDevice } from '@/lib/apiClient';
+import { createPairedDevice, revokeDevice, type SecurityEventItem } from '@/lib/apiClient';
 import {
   checkForAppUpdate,
   installAppUpdate,
@@ -31,6 +31,8 @@ interface Props {
   creds: StoredCredentials;
   devices: DeviceInfo[];
   nativeStatus: NativeStatus;
+  securityEvents: SecurityEventItem[];
+  recentSecurityAlerts: number;
   onRefreshDevices: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onLogout: () => Promise<void>;
@@ -40,6 +42,8 @@ export function DevicesAndUpdatesTab({
   creds,
   devices,
   nativeStatus,
+  securityEvents,
+  recentSecurityAlerts,
   onRefreshDevices,
   onSyncNow,
   onLogout,
@@ -194,7 +198,7 @@ export function DevicesAndUpdatesTab({
               type="button"
               disabled={checkingUpdate}
               onClick={handleCheckUpdate}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 hover:bg-white disabled:opacity-60 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition"
             >
               {checkingUpdate ? 'Vérification...' : 'Vérifier les mises à jour'}
             </button>
@@ -357,31 +361,30 @@ export function DevicesAndUpdatesTab({
             <button
               type="submit"
               disabled={creating}
-              className="sm:col-span-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 py-2.5 text-xs font-semibold text-white transition"
+              className="sm:col-span-3 rounded-lg bg-zinc-100 hover:bg-white disabled:opacity-60 py-2.5 text-xs font-semibold text-zinc-950 transition"
             >
               {creating ? 'Création...' : 'Générer QR Code'}
             </button>
           </form>
 
           {pairingUri && (
-            <div className="rounded-3xl bg-indigo-950/30 border border-indigo-400/30 p-5 flex flex-col sm:flex-row items-center gap-5">
+            <div className="rounded-2xl bg-zinc-950 border border-zinc-800 p-5 flex flex-col sm:flex-row items-center gap-5">
               {qrDataUrl && (
-                <div className="bg-white p-2.5 rounded-2xl shadow-xl shrink-0">
+                <div className="bg-white p-2.5 rounded-xl shrink-0">
                   <img
                     src={qrDataUrl}
                     alt="QR Code d'appairage Kairos"
-                    className="w-48 h-48 block"
+                    className="w-44 h-44 block"
                   />
                 </div>
               )}
               <div className="space-y-2.5 min-w-0 flex-1 text-center sm:text-left">
-                <div className="text-sm font-bold text-white">
-                  Prêt pour « {pairedDeviceLabel} »
+                <div className="text-sm font-semibold text-white">
+                  Appairage prêt pour « {pairedDeviceLabel} »
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  <strong>Ouvre l’appareil photo Samsung</strong> de ton S21+ ou ta Tab S7+ et
-                  pointe ce QR code → appuie sur <strong>« Ouvrir avec Kairos »</strong> :
-                  l’appareil se connecte automatiquement avec ta clé E2EE !
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Scanne ce QR code avec l’appareil photo Samsung de ton S21+ ou ta Tab S7+ puis
+                  touche <strong className="text-zinc-200">Ouvrir avec Kairos</strong>.
                 </p>
                 <div className="pt-1">
                   <button
@@ -391,20 +394,80 @@ export function DevicesAndUpdatesTab({
                       setCopiedUri(true);
                       setTimeout(() => setCopiedUri(false), 2000);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 px-3.5 py-2 text-xs font-medium text-indigo-100 transition"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition"
                   >
                     {copiedUri ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    {copiedUri ? 'Lien copié !' : 'Copier le lien kairos://pair (secours)'}
+                    {copiedUri ? 'Lien copié' : 'Copier le lien kairos://pair'}
                   </button>
                 </div>
               </div>
             </div>
           )}
         </div>
+      </section>
+
+      {/* Security Audit & Anti-MITM Status */}
+      <section className="rounded-2xl glass-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              Sécurité & Protection anti-interception
+              {recentSecurityAlerts > 0 ? (
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-semibold">
+                  {recentSecurityAlerts} alerte(s) (7j)
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold">
+                  RAS
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              AES-256-GCM E2EE · TLS strict (certificats proxy/MITM rejetés + notification immédiate) · HSTS.
+            </p>
+          </div>
+        </div>
+
+        {securityEvents.length === 0 ? (
+          <p className="text-xs text-zinc-500">Aucun événement de sécurité enregistré.</p>
+        ) : (
+          <div className="divide-y divide-zinc-800/80 border border-zinc-800 rounded-xl overflow-hidden">
+            {securityEvents.slice(0, 10).map((ev) => (
+              <div
+                key={ev.id}
+                className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-zinc-950/60"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      ev.severity === 'critical'
+                        ? 'bg-rose-500'
+                        : ev.severity === 'warning'
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span className="font-mono text-[11px] text-zinc-300 shrink-0">
+                    {ev.eventType}
+                  </span>
+                  <span className="text-zinc-400 truncate">{ev.details ?? ''}</span>
+                </div>
+                <span className="text-[11px] font-mono tabular-nums text-zinc-500 shrink-0">
+                  {new Date(ev.createdAt).toLocaleString('fr-FR', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

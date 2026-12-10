@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { devices, getDb, vaultConfig } from '@/db';
 import { generateDeviceToken, hashToken, verifyPassword } from '@/lib/auth';
 import { corsPreflight, errorResponse, jsonResponse } from '@/lib/http';
+import { recordSecurityEvent } from '@/lib/security';
 import { loginRequestSchema } from '@/lib/validation';
 
 export function OPTIONS(request: Request) {
@@ -28,6 +29,11 @@ export async function POST(request: Request) {
     }
 
     if (!verifyPassword(parsed.data.password, vault.passwordHash)) {
+      await recordSecurityEvent(request, {
+        eventType: 'LOGIN_FAILED',
+        severity: 'warning',
+        details: `Mot de passe incorrect pour "${parsed.data.deviceName}" (${parsed.data.platform})`,
+      });
       return errorResponse(request, 401, 'INVALID_CREDENTIALS', 'Mot de passe incorrect.');
     }
 
@@ -48,6 +54,15 @@ export async function POST(request: Request) {
         platform: devices.platform,
         createdAt: devices.createdAt,
       });
+
+    if (createdDevice) {
+      await recordSecurityEvent(request, {
+        eventType: 'LOGIN_SUCCESS',
+        severity: 'info',
+        deviceId: createdDevice.id,
+        details: `Connexion réussie : ${createdDevice.name} (${createdDevice.platform})`,
+      });
+    }
 
     return jsonResponse(request, {
       device: createdDevice,

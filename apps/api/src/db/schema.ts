@@ -83,3 +83,22 @@ export const syncLogs = pgTable(
   },
   (table) => [index('idx_sync_logs_device_time').on(table.deviceId, table.syncedAt)]
 );
+
+/**
+ * Security audit log (failed logins, rejected tokens, device pairings, revocations).
+ * Allows Kairos clients to alert the user immediately upon any suspicious activity.
+ */
+export const securityEvents = pgTable(
+  'security_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    eventType: text('event_type').notNull(),
+    severity: text('severity').notNull().default('info'), // 'info' | 'warning' | 'critical'
+    deviceId: uuid('device_id').references(() => devices.id, { onDelete: 'set null' }),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    details: text('details'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('idx_security_events_created').on(table.createdAt)]
+);
