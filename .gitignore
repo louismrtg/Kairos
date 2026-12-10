@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+.next/
+out/
+target/
+build/
+*.tsbuildinfo
+apps/android/app/src/main/assets/www/
+*.apk
+*.aab
+*.exe
+*.msi
+
+# Environment & Secrets (NEVER commit!)
+.env
+.env.local
+.env.*.local
+*.keystore
+*.jks
+*.pem
+*.key
+
+# Local DBs & Logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.vercel/

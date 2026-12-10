@@ -1,0 +1,165 @@
+name: Kairos Release (Windows .exe + Android .apk)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version (ex: 0.1.0)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ inputs.version }}"
+            V="${V#v}"
+          else
+            V="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    name: Build Windows 11 Installer (.exe / .msi)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Configure version and GitHub Releases updater endpoint
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          REPO: ${{ github.repository }}
+          PUBKEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+        run: |
+          $confPath = "apps/desktop/src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $conf.version = $env:VERSION
+          if ($env:PUBKEY) {
+            $conf.bundle.createUpdaterArtifacts = $true
+            $conf.plugins = @{
+              updater = @{
+                pubkey = $env:PUBKEY
+                endpoints = @("https://github.com/$env:REPO/releases/latest/download/latest.json")
+              }
+            }
+          } else {
+            $conf.bundle.createUpdaterArtifacts = $false
+            $conf.plugins = @{}
+          }
+          $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+
+      - name: Build Tauri Windows Installer & Upload to Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ needs.prepare.outputs.tag }}
+          releaseName: "Kairos ${{ needs.prepare.outputs.tag }}"
+          releaseBody: "Installeur Windows 11 (`.exe` / `.msi`) et application Android (`.apk`) pour Kairos."
+          releaseDraft: false
+          prerelease: false
+
+  build-android:
+    name: Build Android APK (S21+ & Tab S7+)
+    needs: [prepare, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Build embedded UI and copy into Android assets
+        run: |
+          pnpm --filter @kairos/ui build
+          mkdir -p apps/android/app/src/main/assets/www
+          cp -r apps/ui/dist/* apps/android/app/src/main/assets/www/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Decode optional Android release keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > apps/android/release.keystore
+          echo "ANDROID_KEYSTORE_PATH=$(pwd)/apps/android/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build Android Release APK
+        working-directory: apps/android
+        env:
+          KAIROS_GITHUB_REPO: ${{ github.repository }}
+          KAIROS_VERSION_NAME: ${{ needs.prepare.outputs.version }}
+          KAIROS_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Prepare APK and android-latest.json updater manifest
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          APK_SRC=$(find apps/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_SRC" kairos-android.apk
+          cat <<EOF > android-latest.json
+          {
+            "version": "$VERSION",
+            "url": "https://github.com/$REPO/releases/download/$TAG/kairos-android.apk",
+            "notes": "Kairos $TAG pour Samsung S21+ & Galaxy Tab S7+"
+          }
+          EOF
+
+      - name: Upload APK and Android update manifest to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh release upload "$TAG" kairos-android.apk android-latest.json --clobber

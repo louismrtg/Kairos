@@ -1,0 +1,20 @@
+{
+  "name": "kairos-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kairos — Application personnelle multi-appareils de suivi du temps (E2EE, Windows 11 + Android)",
+  "packageManager": "pnpm@10.17.1",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @kairos/api dev",
+    "dev:ui": "pnpm --filter @kairos/ui dev",
+    "build": "pnpm --filter @kairos/shared --filter @kairos/api --filter @kairos/ui build",
+    "build:desktop": "pnpm --filter @kairos/desktop build",
+    "test": "pnpm --filter @kairos/shared --filter @kairos/api test",
+    "typecheck": "pnpm --filter @kairos/shared --filter @kairos/api --filter @kairos/ui typecheck",
+    "db:generate": "pnpm --filter @kairos/api db:generate",
+    "db:push": "pnpm --filter @kairos/api db:push"
+  }
+}

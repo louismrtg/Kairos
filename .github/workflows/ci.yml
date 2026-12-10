@@ -1,0 +1,40 @@
+name: Kairos CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  web-and-api:
+    name: Tests & Build (Shared, API, UI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm test
+      - run: pnpm typecheck
+      - run: pnpm --filter @kairos/shared build
+      - run: pnpm --filter @kairos/api build
+      - run: pnpm --filter @kairos/ui build
+
+  windows-rust-check:
+    name: Rust Core Tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Ensure frontendDist exists for tauri-build check
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path apps/ui/dist | Out-Null
+      - name: Run Rust unit tests (crypto E2EE)
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --lib
