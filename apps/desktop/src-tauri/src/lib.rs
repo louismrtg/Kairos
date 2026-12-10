@@ -4,11 +4,12 @@ mod storage;
 mod sync;
 mod tracker;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
+use std::time::Duration;
 use storage::{DailyRecapConfig, LocalStore, NativeConfig};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -17,7 +18,8 @@ use tauri::{
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
-use tauri_plugin_updater::UpdaterExt;
+
+const GITHUB_REPO: &str = "louismrtg/Kairos";
 
 struct AppState {
     store: Arc<LocalStore>,
@@ -40,6 +42,40 @@ struct UpdateCheckResponse {
     current_version: String,
     latest_version: Option<String>,
     release_notes: Option<String>,
+    download_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GhRelease {
+    tag_name: String,
+    body: Option<String>,
+    assets: Vec<GhAsset>,
+}
+
+#[derive(Deserialize)]
+struct GhAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+fn is_newer_version(latest: &str, current: &str) -> bool {
+    let parse = |s: &str| -> Vec<u32> {
+        s.trim_start_matches('v')
+            .split('.')
+            .map(|p| p.parse::<u32>().unwrap_or(0))
+            .collect()
+    };
+    let l = parse(latest);
+    let c = parse(current);
+    let max_len = l.len().max(c.len());
+    for i in 0..max_len {
+        let lv = *l.get(i).unwrap_or(&0);
+        let cv = *c.get(i).unwrap_or(&0);
+        if lv != cv {
+            return lv > cv;
+        }
+    }
+    false
 }
 
 #[tauri::command]
@@ -97,36 +133,80 @@ fn send_test_notification(app: AppHandle, title: String, body: String) -> Result
 }
 
 #[tauri::command]
-async fn check_for_update(app: AppHandle) -> Result<UpdateCheckResponse, String> {
+async fn check_for_update() -> Result<UpdateCheckResponse, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    match updater.check().await {
-        Ok(Some(update)) => Ok(UpdateCheckResponse {
-            available: true,
-            current_version: current,
-            latest_version: Some(update.version),
-            release_notes: update.body,
-        }),
-        Ok(None) => Ok(UpdateCheckResponse {
+    let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent("Kairos-Desktop-Updater")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let res = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("Vérification mise à jour impossible : {e}"))?;
+
+    if !res.status().is_success() {
+        return Ok(UpdateCheckResponse {
             available: false,
             current_version: current,
             latest_version: None,
             release_notes: None,
-        }),
-        Err(e) => Err(format!("Vérification mise à jour impossible : {e}")),
+            download_url: None,
+        });
     }
+
+    let release: GhRelease = res.json().await.map_err(|e| e.to_string())?;
+    let latest = release.tag_name.trim_start_matches('v').to_string();
+    let setup_asset = release
+        .assets
+        .iter()
+        .find(|a| a.name.ends_with("-setup.exe"))
+        .or_else(|| release.assets.iter().find(|a| a.name.ends_with(".msi")));
+
+    let available = is_newer_version(&latest, &current) && setup_asset.is_some();
+
+    Ok(UpdateCheckResponse {
+        available,
+        current_version: current,
+        latest_version: Some(latest),
+        release_notes: release.body,
+        download_url: setup_asset.map(|a| a.browser_download_url.clone()),
+    })
 }
 
 #[tauri::command]
-async fn install_update(app: AppHandle) -> Result<(), String> {
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    if let Some(update) = updater.check().await.map_err(|e| e.to_string())? {
-        update
-            .download_and_install(|_, _| {}, || {})
-            .await
-            .map_err(|e| e.to_string())?;
-        app.restart();
+async fn install_update(app: AppHandle, download_url: String) -> Result<(), String> {
+    if !download_url.starts_with("https://github.com/") {
+        return Err("URL de mise à jour invalide.".into());
     }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(120))
+        .user_agent("Kairos-Desktop-Updater")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let bytes = client
+        .get(&download_url)
+        .send()
+        .await
+        .map_err(|e| format!("Téléchargement échoué : {e}"))?
+        .bytes()
+        .await
+        .map_err(|e| format!("Lecture du fichier échouée : {e}"))?;
+
+    let installer_path = std::env::temp_dir().join("Kairos-Setup-Update.exe");
+    std::fs::write(&installer_path, &bytes)
+        .map_err(|e| format!("Écriture installeur impossible : {e}"))?;
+
+    std::process::Command::new(&installer_path)
+        .spawn()
+        .map_err(|e| format!("Impossible de lancer l'installeur : {e}"))?;
+
+    app.exit(0);
     Ok(())
 }
 
@@ -143,21 +223,17 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
         ))
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             store: Arc::clone(&store),
             paused: Arc::clone(&paused),
         })
         .setup(move |app| {
-            // Enable Windows autostart cleanly on first run
             let _ = app.autolaunch().enable();
 
-            // Start native Win32 foreground tracker, 5-min sync worker, and daily recap scheduler
             tracker::spawn_tracker(Arc::clone(&store_for_setup), Arc::clone(&paused_for_setup));
             sync::spawn_sync_loop(Arc::clone(&store_for_setup));
             recap::spawn_daily_recap_scheduler(app.handle().clone(), Arc::clone(&store_for_setup));
 
-            // System Tray Menu
             let open_item = MenuItem::with_id(app, "open", "Ouvrir Kairos", true, None::<&str>)?;
             let sync_item =
                 MenuItem::with_id(app, "sync", "Synchroniser maintenant", true, None::<&str>)?;
@@ -223,7 +299,6 @@ pub fn run() {
             }
             let _ = tray_builder.build(app)?;
 
-            // Start hidden in System Tray when launched automatically by Windows
             if std::env::args().any(|a| a == "--minimized") {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
@@ -233,7 +308,6 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window hides Kairos to the System Tray instead of killing tracking
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let _ = window.hide();
                 api.prevent_close();

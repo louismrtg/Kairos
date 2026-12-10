@@ -51,36 +51,22 @@ jobs:
 
       - run: pnpm install --frozen-lockfile || pnpm install
 
-      - name: Configure version and GitHub Releases updater endpoint
+      - name: Configure release version
         shell: pwsh
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-          REPO: ${{ github.repository }}
-          PUBKEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
         run: |
           $confPath = "apps/desktop/src-tauri/tauri.conf.json"
           $conf = Get-Content $confPath -Raw | ConvertFrom-Json
           $conf.version = $env:VERSION
-          if ($env:PUBKEY) {
-            $conf.bundle.createUpdaterArtifacts = $true
-            $conf.plugins = @{
-              updater = @{
-                pubkey = $env:PUBKEY
-                endpoints = @("https://github.com/$env:REPO/releases/latest/download/latest.json")
-              }
-            }
-          } else {
-            $conf.bundle.createUpdaterArtifacts = $false
-            $conf.plugins = @{}
-          }
+          $conf.bundle.createUpdaterArtifacts = $false
+          $conf.plugins = @{}
           $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
 
       - name: Build Tauri Windows Installer & Upload to Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
           tagName: ${{ needs.prepare.outputs.tag }}

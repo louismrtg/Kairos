@@ -241,7 +241,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
 export async function installAppUpdate(downloadUrl?: string): Promise<void> {
   const host = getHostEnvironment();
   if (host === 'tauri-windows') {
-    await tauriInvoke('install_update');
+    await tauriInvoke('install_update', { downloadUrl: downloadUrl ?? '' });
   } else if (host === 'android-app' && downloadUrl) {
     window.KairosAndroid?.installUpdate(downloadUrl);
   }
