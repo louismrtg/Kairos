@@ -24,7 +24,7 @@ export function OnboardingView({ onAuthenticated }: Props) {
         : 'Navigateur Web';
 
   const [mode, setMode] = useState<'setup' | 'pair' | 'login'>('setup');
-  const [apiUrl, setApiUrl] = useState('http://localhost:3001');
+  const [apiUrl, setApiUrl] = useState('https://kairos.lmrtg.eu.org');
   const [setupSecret, setSetupSecret] = useState('');
   const [password, setPassword] = useState('');
   const [deviceName, setDeviceName] = useState(defaultDeviceName);

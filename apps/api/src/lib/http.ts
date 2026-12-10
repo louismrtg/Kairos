@@ -3,6 +3,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://tauri.localhost',
   'https://tauri.localhost',
   'https://appassets.androidplatform.net',
+  'https://kairos.lmrtg.eu.org',
   'http://localhost:1420',
   'http://localhost:3000',
   'http://localhost:3001',
