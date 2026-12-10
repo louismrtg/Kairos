@@ -37,6 +37,7 @@ interface AndroidBridge {
   getAppVersion(): string;
   consumePendingPairingUri?(): string;
   getStatusJson(): string;
+  getSavedConfigJson?(): string;
   saveConfigJson(json: string): void;
   clearConfig(): void;
   syncNow(): string;
@@ -61,7 +62,7 @@ declare global {
 }
 
 const STORAGE_KEY = 'kairos_credentials_v1';
-const APP_FALLBACK_VERSION = '0.4.0';
+const APP_FALLBACK_VERSION = '0.4.1';
 
 export function consumePendingAndroidPairingUri(): string | null {
   try {
@@ -89,8 +90,28 @@ async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Prom
 export function loadCredentials(): StoredCredentials | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as StoredCredentials;
+    if (raw) {
+      return JSON.parse(raw) as StoredCredentials;
+    }
+    // Automatic recovery from Android native LocalStore if WebView storage was cleared
+    if (typeof window !== 'undefined' && window.KairosAndroid?.getSavedConfigJson) {
+      const nativeRaw = window.KairosAndroid.getSavedConfigJson();
+      if (nativeRaw && nativeRaw.trim().length > 2) {
+        const parsed = JSON.parse(nativeRaw) as Partial<StoredCredentials>;
+        if (parsed.apiUrl && parsed.deviceId && parsed.deviceToken && parsed.masterKeyBase64) {
+          const recovered: StoredCredentials = {
+            apiUrl: parsed.apiUrl,
+            deviceId: parsed.deviceId,
+            deviceName: parsed.deviceName ?? 'Android',
+            deviceToken: parsed.deviceToken,
+            masterKeyBase64: parsed.masterKeyBase64,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(recovered));
+          return recovered;
+        }
+      }
+    }
+    return null;
   } catch {
     return null;
   }

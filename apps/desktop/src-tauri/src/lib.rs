@@ -201,7 +201,11 @@ async fn check_for_update() -> Result<UpdateCheckResponse, String> {
 }
 
 #[tauri::command]
-async fn install_update(app: AppHandle, download_url: String) -> Result<(), String> {
+async fn install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    download_url: String,
+) -> Result<(), String> {
     if !download_url.starts_with("https://github.com/") {
         return Err("URL de mise à jour invalide.".into());
     }
@@ -212,22 +216,52 @@ async fn install_update(app: AppHandle, download_url: String) -> Result<(), Stri
         .build()
         .map_err(|e| e.to_string())?;
 
-    let bytes = client
+    let res = client
         .get(&download_url)
         .send()
         .await
-        .map_err(|e| format!("Téléchargement échoué : {e}"))?
+        .map_err(|e| format!("Téléchargement échoué : {e}"))?;
+
+    if !res.status().is_success() {
+        return Err(format!("Téléchargement refusé (HTTP {}).", res.status()));
+    }
+
+    let bytes = res
         .bytes()
         .await
         .map_err(|e| format!("Lecture du fichier échouée : {e}"))?;
+
+    if bytes.len() < 500_000 || !bytes.starts_with(b"MZ") {
+        return Err("L’installeur téléchargé semble incomplet ou corrompu.".into());
+    }
+
+    // Flush pending sessions before restarting into the installer
+    let _ = sync::sync_pending_once(Some(&app), &state.store).await;
 
     let installer_path = std::env::temp_dir().join("Kairos-Setup-Update.exe");
     std::fs::write(&installer_path, &bytes)
         .map_err(|e| format!("Écriture installeur impossible : {e}"))?;
 
-    std::process::Command::new(&installer_path)
-        .spawn()
-        .map_err(|e| format!("Impossible de lancer l'installeur : {e}"))?;
+    // Delay launch by 2 seconds in a detached shell so kairos-desktop.exe & WebView2 exit cleanly first
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let path_str = installer_path.to_string_lossy().to_string();
+        let cmdline = format!("/C timeout /t 2 /nobreak >NUL && start \"\" \"{path_str}\"");
+        std::process::Command::new("cmd.exe")
+            .raw_arg(cmdline)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("Impossible de lancer l'installeur : {e}"))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new(&installer_path)
+            .spawn()
+            .map_err(|e| format!("Impossible de lancer l'installeur : {e}"))?;
+    }
 
     app.exit(0);
     Ok(())

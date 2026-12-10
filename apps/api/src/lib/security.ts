@@ -8,7 +8,8 @@ export type SecurityEventType =
   | 'INVALID_TOKEN'
   | 'SETUP_BLOCKED'
   | 'DEVICE_PAIRED'
-  | 'DEVICE_REVOKED';
+  | 'DEVICE_REVOKED'
+  | 'DEVICE_PURGED';
 
 export async function recordSecurityEvent(
   request: Request,

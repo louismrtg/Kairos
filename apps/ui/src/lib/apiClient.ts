@@ -82,7 +82,7 @@ export async function initializeVault(params: {
       keyFingerprint,
       deviceName: params.deviceName,
       platform: params.platform,
-      appVersion: '0.1.0',
+      appVersion: '0.4.1',
       encryptedSettings,
     }),
   });
@@ -110,7 +110,7 @@ export async function loginToVault(params: {
       password: params.password,
       deviceName: params.deviceName,
       platform: params.platform,
-      appVersion: '0.1.0',
+      appVersion: '0.4.1',
     }),
   });
 
@@ -246,6 +246,31 @@ export async function revokeDevice(creds: StoredCredentials, deviceId: string): 
   );
 }
 
+export async function purgeDevice(creds: StoredCredentials, deviceId: string): Promise<void> {
+  await apiFetch(
+    creds.apiUrl,
+    `/api/devices/${encodeURIComponent(deviceId)}?purge=true`,
+    { method: 'DELETE' },
+    creds.deviceToken
+  );
+}
+
+export async function renameDevice(
+  creds: StoredCredentials,
+  deviceId: string,
+  name: string
+): Promise<void> {
+  await apiFetch(
+    creds.apiUrl,
+    `/api/devices/${encodeURIComponent(deviceId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    },
+    creds.deviceToken
+  );
+}
+
 export interface SecurityEventItem {
   id: string;
   eventType: string;
@@ -292,7 +317,7 @@ export async function uploadManualFocusSession(
     {
       method: 'POST',
       body: JSON.stringify({
-        appVersion: '0.4.0',
+        appVersion: '0.4.1',
         sessions: [
           {
             clientEventId,

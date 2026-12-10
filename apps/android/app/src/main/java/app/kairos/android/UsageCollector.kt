@@ -12,7 +12,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Reconstructs exact foreground app intervals from Android's native UsageStatsManager events.
- * Detects Gemini explicitly even when launched inside Google's quicksearchbox (`*robin*`/`*bard*`/`*gemini*`).
+ * Cleanly separates Gemini, Google Lens, Google Discover, Google Search, and all standalone Google apps.
  */
 object UsageCollector {
     private val DEFAULT_IGNORED_PACKAGES = setOf(
@@ -24,23 +24,67 @@ object UsageCollector {
 
     private const val GOOGLE_APP_PKG = "com.google.android.googlequicksearchbox"
     private const val GEMINI_VIRTUAL_PKG = "com.google.android.apps.bard"
+    private const val LENS_VIRTUAL_PKG = "com.google.ar.lens"
+    private const val DISCOVER_VIRTUAL_PKG = "com.google.android.googlequicksearchbox.discover"
 
-    private fun resolveEffectiveApp(rawPkg: String, className: String?): Pair<String, String?> {
+    private val EXPLICIT_GOOGLE_LABELS = mapOf(
+        GEMINI_VIRTUAL_PKG to "Gemini",
+        LENS_VIRTUAL_PKG to "Google Lens",
+        DISCOVER_VIRTUAL_PKG to "Google Discover",
+        GOOGLE_APP_PKG to "Google",
+        "com.google.android.gm" to "Gmail",
+        "com.google.android.apps.docs" to "Google Drive",
+        "com.google.android.apps.docs.editors.docs" to "Google Docs",
+        "com.google.android.apps.docs.editors.sheets" to "Google Sheets",
+        "com.google.android.apps.docs.editors.slides" to "Google Slides",
+        "com.google.android.calendar" to "Google Agenda",
+        "com.google.android.apps.maps" to "Google Maps",
+        "com.google.android.apps.photos" to "Google Photos",
+        "com.google.android.keep" to "Google Keep",
+        "com.google.android.apps.translate" to "Google Traduction",
+        "com.google.android.apps.tachyon" to "Google Meet",
+        "com.google.android.apps.meetings" to "Google Meet",
+        "com.android.chrome" to "Chrome",
+        "com.google.android.youtube" to "YouTube",
+        "com.google.android.apps.youtube.music" to "YouTube Music",
+        "com.google.android.apps.messaging" to "Google Messages"
+    )
+
+    private fun resolveEffectiveApp(
+        rawPkg: String,
+        className: String?,
+        previouslyGemini: Boolean
+    ): Pair<String, String?> {
         if (rawPkg == GEMINI_VIRTUAL_PKG) {
             return GEMINI_VIRTUAL_PKG to "Gemini"
         }
-        if (rawPkg == GOOGLE_APP_PKG && !className.isNullOrBlank()) {
-            val lower = className.lowercase()
+        if (rawPkg == GOOGLE_APP_PKG) {
+            val lower = className?.lowercase().orEmpty()
             if (
                 lower.contains("robin") ||
                 lower.contains("gemini") ||
                 lower.contains("bard") ||
-                lower.contains("assistant.surfaces.voice")
+                lower.contains("assistant.surfaces") ||
+                lower.contains("voiceinteraction") ||
+                lower.contains(".nga.") ||
+                lower.contains(".opa.")
             ) {
                 return GEMINI_VIRTUAL_PKG to "Gemini"
             }
+            if (lower.contains("lens")) {
+                return LENS_VIRTUAL_PKG to "Google Lens"
+            }
+            if (lower.contains("discover") || lower.contains("feed")) {
+                return DISCOVER_VIRTUAL_PKG to "Google Discover"
+            }
+            // If Gemini just launched and handed off to an internal Google assistant/trampoline activity, stay in Gemini
+            if (previouslyGemini && (lower.contains("assistant") || lower.contains("trampoline") || lower.contains("deeplink") || lower.contains("translucen"))) {
+                return GEMINI_VIRTUAL_PKG to "Gemini"
+            }
+            return GOOGLE_APP_PKG to "Google"
         }
-        return rawPkg to null
+        val explicit = EXPLICIT_GOOGLE_LABELS[rawPkg]
+        return rawPkg to explicit
     }
 
     fun hasUsageStatsPermission(context: Context): Boolean {
@@ -111,7 +155,11 @@ object UsageCollector {
             val ts = event.timeStamp
             if (ts > latestEventMs) latestEventMs = ts
             val rawPkg = event.packageName ?: continue
-            val (effectiveAppId, explicitName) = resolveEffectiveApp(rawPkg, event.className)
+            val (effectiveAppId, explicitName) = resolveEffectiveApp(
+                rawPkg,
+                event.className,
+                activeAppId == GEMINI_VIRTUAL_PKG
+            )
 
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
@@ -126,9 +174,12 @@ object UsageCollector {
                 }
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    // Close when matching effectiveAppId OR when Google quicksearchbox pauses while Gemini was active
+                    // Close when matching effectiveAppId OR when Google quicksearchbox pauses any of its virtual sub-apps
+                    val isGoogleVirtualActive = activeAppId == GEMINI_VIRTUAL_PKG ||
+                        activeAppId == LENS_VIRTUAL_PKG ||
+                        activeAppId == DISCOVER_VIRTUAL_PKG
                     val matchesActive = activeAppId == effectiveAppId ||
-                        (rawPkg == GOOGLE_APP_PKG && activeAppId == GEMINI_VIRTUAL_PKG)
+                        (rawPkg == GOOGLE_APP_PKG && isGoogleVirtualActive)
                     if (matchesActive && activeAppId != null && activeStartMs > 0L && ts > activeStartMs) {
                         emitSession(activeAppId!!, activeExplicitName, activeStartMs, ts)
                         activeAppId = null
@@ -156,7 +207,7 @@ object UsageCollector {
     }
 
     private fun resolveAppLabel(pm: PackageManager, pkg: String): String {
-        if (pkg == GEMINI_VIRTUAL_PKG) return "Gemini"
+        EXPLICIT_GOOGLE_LABELS[pkg]?.let { return it }
         return try {
             val info = pm.getApplicationInfo(pkg, 0)
             pm.getApplicationLabel(info).toString().ifBlank { pkg }

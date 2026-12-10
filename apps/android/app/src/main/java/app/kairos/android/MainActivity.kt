@@ -228,6 +228,9 @@ class KairosJsBridge(
     }
 
     @JavascriptInterface
+    fun getSavedConfigJson(): String = store.loadRawConfigJson() ?: ""
+
+    @JavascriptInterface
     fun saveConfigJson(json: String) {
         store.saveConfigJson(json)
         SyncEngine.ensurePeriodicSyncScheduled(context)

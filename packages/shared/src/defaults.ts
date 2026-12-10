@@ -50,6 +50,8 @@ export const DEFAULT_RULES: CategorizationRule[] = [
   { id: 'r-samsung-notes', categoryId: 'notes', platform: 'android', appPattern: 'samsung.android.app.notes', priority: 85 },
   { id: 'r-onenote', categoryId: 'notes', platform: 'all', appPattern: 'onenote', priority: 85 },
   { id: 'r-obsidian', categoryId: 'notes', platform: 'all', appPattern: 'obsidian', priority: 85 },
+  { id: 'r-gdocs', categoryId: 'notes', platform: 'android', appPattern: 'com.google.android.apps.docs.editors', priority: 84 },
+  { id: 'r-gkeep', categoryId: 'notes', platform: 'android', appPattern: 'com.google.android.keep', priority: 80 },
 
   // Code & TIPE (Lenovo Legion)
   { id: 'r-vscode', categoryId: 'code', platform: 'windows', appPattern: 'code.exe', priority: 88 },
@@ -67,6 +69,10 @@ export const DEFAULT_RULES: CategorizationRule[] = [
   { id: 'r-bitwarden', categoryId: 'orga', platform: 'all', appPattern: 'bitwarden', priority: 75 },
   { id: 'r-spark', categoryId: 'orga', platform: 'windows', appPattern: 'spark', priority: 75 },
   { id: 'r-outlook', categoryId: 'orga', platform: 'all', appPattern: 'outlook', priority: 75 },
+  { id: 'r-gmail', categoryId: 'orga', platform: 'android', appPattern: 'com.google.android.gm', priority: 75 },
+  { id: 'r-gcalendar', categoryId: 'orga', platform: 'android', appPattern: 'com.google.android.calendar', priority: 75 },
+  { id: 'r-gdrive', categoryId: 'orga', platform: 'android', appPattern: 'com.google.android.apps.docs', priority: 74 },
+  { id: 'r-gtranslate', categoryId: 'prepa', platform: 'android', appPattern: 'com.google.android.apps.translate', priority: 76 },
   { id: 'r-kdrive', categoryId: 'orga', platform: 'all', appPattern: 'kdrive', priority: 75 },
   { id: 'r-everything', categoryId: 'orga', platform: 'windows', appPattern: 'everything', priority: 70 },
 
@@ -85,6 +91,7 @@ export const DEFAULT_RULES: CategorizationRule[] = [
   { id: 'r-reddit', categoryId: 'social', platform: 'all', appPattern: 'reddit', priority: 85 },
   { id: 'r-gemini-android', categoryId: 'social', platform: 'android', appPattern: 'com.google.android.apps.bard', priority: 92 },
   { id: 'r-gemini-app', categoryId: 'social', platform: 'all', appPattern: 'gemini', priority: 91 },
+  { id: 'r-gdiscover', categoryId: 'social', platform: 'android', appPattern: 'googlequicksearchbox.discover', priority: 90 },
   { id: 'r-chatgpt-app', categoryId: 'social', platform: 'all', appPattern: 'chatgpt', priority: 90 },
 
   // Vidéos, Musique & Jeux (Lenovo Legion + Android)

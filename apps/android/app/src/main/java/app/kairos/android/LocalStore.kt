@@ -59,6 +59,8 @@ class LocalStore(context: Context) :
         setKv("native_config", jsonStr)
     }
 
+    fun loadRawConfigJson(): String? = getKv("native_config")
+
     fun clearConfig() {
         writableDatabase.delete("kv", "key = ?", arrayOf("native_config"))
     }

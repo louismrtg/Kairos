@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     return jsonResponse(request, {
       status: 'ok',
       service: 'kairos-api',
-      version: '0.4.0',
+      version: '0.4.1',
       initialized: existing.length > 0,
       serverTime: new Date().toISOString(),
     });
