@@ -82,7 +82,7 @@ export async function initializeVault(params: {
       keyFingerprint,
       deviceName: params.deviceName,
       platform: params.platform,
-      appVersion: '0.4.1',
+      appVersion: '0.5.0',
       encryptedSettings,
     }),
   });
@@ -110,7 +110,7 @@ export async function loginToVault(params: {
       password: params.password,
       deviceName: params.deviceName,
       platform: params.platform,
-      appVersion: '0.4.1',
+      appVersion: '0.5.0',
     }),
   });
 
@@ -317,7 +317,7 @@ export async function uploadManualFocusSession(
     {
       method: 'POST',
       body: JSON.stringify({
-        appVersion: '0.4.1',
+        appVersion: '0.5.0',
         sessions: [
           {
             clientEventId,

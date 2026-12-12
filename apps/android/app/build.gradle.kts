@@ -49,6 +49,18 @@ android {
         buildConfig = true
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_SELF_UPDATE", "true")
+        }
+        create("playStore") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_SELF_UPDATE", "false")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

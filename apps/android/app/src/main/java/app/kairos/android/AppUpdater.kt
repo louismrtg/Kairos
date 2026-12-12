@@ -33,6 +33,12 @@ object AppUpdater {
 
     fun checkLatestJson(): String {
         val current = BuildConfig.VERSION_NAME
+        if (!BuildConfig.ALLOW_SELF_UPDATE) {
+            return JSONObject().apply {
+                put("available", false)
+                put("currentVersion", current)
+            }.toString()
+        }
         val repo = BuildConfig.GITHUB_REPO
         if (repo.contains("REPLACE_OWNER")) {
             return JSONObject().apply {
@@ -75,6 +81,10 @@ object AppUpdater {
     }
 
     fun downloadAndPromptInstall(context: Context, apkUrl: String) {
+        if (!BuildConfig.ALLOW_SELF_UPDATE) {
+            showToast(context, "Les mises à jour sont gérées par Google Play.")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {

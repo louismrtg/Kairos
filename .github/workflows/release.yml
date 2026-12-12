@@ -1,4 +1,4 @@
-name: Kairos Release (Windows .exe + Android .apk)
+name: Kairos Release (Windows .exe + Android .apk & .aab)
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Numéro de version (ex: 0.1.0)"
+        description: "Numéro de version (ex: 0.5.0)"
         required: true
-        default: "0.1.0"
+        default: "0.5.0"
 
 permissions:
   contents: write
@@ -34,7 +34,7 @@ jobs:
           echo "tag=v$V" >> "$GITHUB_OUTPUT"
 
   build-windows:
-    name: Build Windows 11 Installer (.exe / .msi)
+    name: Build Custom Animated Windows 11 Installer (.exe)
     needs: prepare
     runs-on: windows-latest
     steps:
@@ -51,32 +51,95 @@ jobs:
 
       - run: pnpm install --frozen-lockfile || pnpm install
 
-      - name: Configure release version
+      - name: Configure release version across Desktop & Installer
         shell: pwsh
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          $confPath = "apps/desktop/src-tauri/tauri.conf.json"
-          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
-          $conf.version = $env:VERSION
-          $conf.bundle.createUpdaterArtifacts = $false
-          $conf.plugins = @{}
-          $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+          foreach ($confPath in @("apps/desktop/src-tauri/tauri.conf.json", "apps/installer/src-tauri/tauri.conf.json")) {
+            $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+            $conf.version = $env:VERSION
+            $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+          }
+          foreach ($cargoPath in @("apps/desktop/src-tauri/Cargo.toml", "apps/installer/src-tauri/Cargo.toml")) {
+            $raw = Get-Content $cargoPath -Raw
+            $updated = [regex]::Replace($raw, '(?m)^version\s*=\s*"[^"]+"', "version = `"$($env:VERSION)`"", 1)
+            Set-Content $cargoPath -Value $updated -Encoding UTF8
+          }
 
-      - name: Build Tauri Windows Installer & Upload to Release
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Kairos Desktop binary (embedded UI)
+        run: pnpm --filter @kairos/desktop exec tauri build --no-bundle
+
+      - name: Sign Desktop binary (optional personal code-signing cert) & compress payload
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: apps/desktop
-          tagName: ${{ needs.prepare.outputs.tag }}
-          releaseName: "Kairos ${{ needs.prepare.outputs.tag }}"
-          releaseBody: "Installeur Windows 11 (`.exe` / `.msi`) et application Android (`.apk`) pour Kairos."
-          releaseDraft: false
-          prerelease: false
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $desktopExe = Resolve-Path "apps/desktop/src-tauri/target/release/kairos-desktop.exe"
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "kairos-win.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($signtool) {
+              & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $desktopExe.Path
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed on kairos-desktop.exe" }
+            }
+          }
+          $gzPath = Join-Path (Resolve-Path "apps/installer/src-tauri/payload").Path "kairos-desktop.exe.gz"
+          $inStream = [IO.File]::OpenRead($desktopExe.Path)
+          $outStream = [IO.File]::Create($gzPath)
+          $gzip = New-Object IO.Compression.GZipStream($outStream, [IO.Compression.CompressionLevel]::Optimal)
+          $inStream.CopyTo($gzip)
+          $gzip.Close()
+          $outStream.Close()
+          $inStream.Close()
+          Write-Output "Compressed desktop payload: $((Get-Item $gzPath).Length) bytes"
+
+      - name: Build Custom Animated Kairos Installer (.exe)
+        shell: pwsh
+        run: |
+          $tauriBin = Resolve-Path "apps/desktop/node_modules/.bin/tauri.cmd"
+          Push-Location "apps/installer"
+          & $tauriBin.Path build --no-bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+      - name: Sign Installer & publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $srcExe = Resolve-Path "apps/installer/src-tauri/target/release/kairos-installer.exe"
+          $outExe = Join-Path (Get-Location) "Kairos_$($env:VERSION)_x64-setup.exe"
+          Copy-Item $srcExe.Path $outExe -Force
+
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "kairos-win.pfx"
+            if (-not (Test-Path $pfxPath)) {
+              [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+            }
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($signtool) {
+              & $signtool.FullName sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $outExe
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed on installer exe" }
+            }
+          }
+
+          $notes = "Installeur Windows 11 personnalisé animé (.exe), APK Android direct (.apk) et App Bundle Google Play (.aab) pour Kairos $($env:TAG)."
+          gh release view $env:TAG 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $outExe --clobber
+          } else {
+            gh release create $env:TAG $outExe --title "Kairos $($env:TAG)" --notes $notes
+          }
 
   build-android:
-    name: Build Android APK (S21+ & Tab S7+)
+    name: Build Android APK & Google Play AAB (S21+ & Tab S7+)
     needs: [prepare, build-windows]
     runs-on: ubuntu-latest
     steps:
@@ -115,7 +178,7 @@ jobs:
             echo "ANDROID_KEYSTORE_PATH=$(pwd)/apps/android/release.keystore" >> "$GITHUB_ENV"
           fi
 
-      - name: Build Android Release APK
+      - name: Build Android Direct APK & Google Play AAB
         working-directory: apps/android
         env:
           KAIROS_GITHUB_REPO: ${{ github.repository }}
@@ -124,16 +187,18 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleDirectRelease bundlePlayStoreRelease --no-daemon
 
-      - name: Prepare APK and android-latest.json updater manifest
+      - name: Prepare APK, Google Play AAB, and android-latest.json
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
-          APK_SRC=$(find apps/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          APK_SRC=$(find apps/android/app/build/outputs/apk/direct/release -name "*.apk" | head -n 1)
+          AAB_SRC=$(find apps/android/app/build/outputs/bundle/playStoreRelease -name "*.aab" | head -n 1)
           cp "$APK_SRC" kairos-android.apk
+          cp "$AAB_SRC" kairos-playstore.aab
           cat <<EOF > android-latest.json
           {
             "version": "$VERSION",
@@ -142,9 +207,9 @@ jobs:
           }
           EOF
 
-      - name: Upload APK and Android update manifest to GitHub Release
+      - name: Upload APK, Play Store AAB, and Android update manifest to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          gh release upload "$TAG" kairos-android.apk android-latest.json --clobber
+          gh release upload "$TAG" kairos-android.apk kairos-playstore.aab android-latest.json --clobber
