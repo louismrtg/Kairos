@@ -1,0 +1,1031 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kairos — Installation</title>
+    <style>
+      :root {
+        --bg: #070709;
+        --surface: #0f0f13;
+        --surface-2: #16161c;
+        --border: #23232b;
+        --text: #fafafa;
+        --muted: #8b8b96;
+        --emerald: #10b981;
+        --rose: #f43f5e;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
+        color: var(--text);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Outer frameless obsidian shell */
+      .shell {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+        animation: shellIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+
+      @keyframes shellIn {
+        from {
+          opacity: 0;
+          transform: scale(0.96) translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+        }
+      }
+
+      /* Subtle precision grid & breathing spotlight */
+      .bg-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+        background-size: 28px 28px;
+        mask-image: radial-gradient(circle at 50% 24%, black 0%, transparent 74%);
+        pointer-events: none;
+      }
+
+      .bg-glow {
+        position: absolute;
+        top: -90px;
+        left: 50%;
+        width: 340px;
+        height: 220px;
+        transform: translateX(-50%);
+        background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.085), transparent 70%);
+        filter: blur(22px);
+        pointer-events: none;
+        animation: breathe 5.5s ease-in-out infinite;
+        transition: background 0.6s ease;
+      }
+
+      .shell.state-done .bg-glow {
+        background: radial-gradient(ellipse at center, rgba(16, 185, 129, 0.18), transparent 70%);
+      }
+
+      @keyframes breathe {
+        0%,
+        100% {
+          opacity: 0.7;
+          transform: translateX(-50%) scale(1);
+        }
+        50% {
+          opacity: 1;
+          transform: translateX(-50%) scale(1.1);
+        }
+      }
+
+      /* Custom Draggable Titlebar */
+      .titlebar {
+        position: relative;
+        z-index: 10;
+        height: 44px;
+        padding: 0 14px 0 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+      }
+
+      .brand-mini {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+
+      .brand-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #fafafa;
+        box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        transition: background 0.4s ease, box-shadow 0.4s ease;
+      }
+
+      .shell.state-installing .brand-dot {
+        animation: pulseDot 1s ease-in-out infinite;
+      }
+      .shell.state-done .brand-dot {
+        background: var(--emerald);
+        box-shadow: 0 0 12px rgba(16, 185, 129, 0.7);
+      }
+
+      @keyframes pulseDot {
+        0%,
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+        50% {
+          transform: scale(1.35);
+          opacity: 0.55;
+        }
+      }
+
+      .brand-title {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #d4d4d8;
+      }
+
+      .version-pill {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 10.5px;
+        color: var(--muted);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        padding: 2px 7px;
+        border-radius: 6px;
+      }
+
+      .win-controls {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .win-btn {
+        width: 28px;
+        height: 28px;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .win-btn:hover {
+        background: rgba(255, 255, 255, 0.07);
+        color: #fff;
+      }
+      .win-btn.close:hover {
+        background: rgba(244, 63, 94, 0.18);
+        color: #fda4af;
+      }
+
+      /* Main Content Area */
+      .content {
+        position: relative;
+        z-index: 5;
+        flex: 1;
+        padding: 22px 28px 24px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      /* Animated Emblem */
+      .hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+
+      .emblem-wrap {
+        position: relative;
+        width: 84px;
+        height: 84px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 14px;
+      }
+
+      .orbit-svg {
+        position: absolute;
+        inset: 0;
+        width: 84px;
+        height: 84px;
+        animation: spinSlow 18s linear infinite;
+        transition: opacity 0.4s ease;
+      }
+
+      .shell.state-installing .orbit-svg {
+        animation: spinSlow 3.2s linear infinite;
+      }
+
+      @keyframes spinSlow {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .progress-ring {
+        position: absolute;
+        inset: 0;
+        width: 84px;
+        height: 84px;
+        transform: rotate(-90deg);
+        opacity: 0;
+        transition: opacity 0.35s ease;
+      }
+
+      .shell.state-installing .progress-ring,
+      .shell.state-done .progress-ring {
+        opacity: 1;
+      }
+
+      .progress-ring-circle {
+        transition: stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.4s ease;
+      }
+
+      .k-tile {
+        position: relative;
+        z-index: 2;
+        width: 48px;
+        height: 48px;
+        border-radius: 13px;
+        background: linear-gradient(145deg, #ffffff 0%, #dcdce4 100%);
+        color: #070709;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.04em;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), background 0.4s ease, color 0.4s ease;
+      }
+
+      .shell.state-installing .k-tile {
+        animation: tilePulse 1.6s ease-in-out infinite;
+      }
+
+      .shell.state-done .k-tile {
+        background: var(--emerald);
+        color: #052e16;
+        transform: scale(1.06);
+        box-shadow: 0 0 28px rgba(16, 185, 129, 0.4);
+      }
+
+      @keyframes tilePulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(0.94);
+        }
+      }
+
+      .check-svg {
+        display: none;
+        width: 26px;
+        height: 26px;
+      }
+
+      .shell.state-done .k-letter {
+        display: none;
+      }
+      .shell.state-done .check-svg {
+        display: block;
+      }
+      .shell.state-done .check-path {
+        stroke-dasharray: 40;
+        stroke-dashoffset: 40;
+        animation: drawCheck 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+      }
+
+      @keyframes drawCheck {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      /* Celebration sparks on completion */
+      .sparks {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+      }
+      .shell.state-done .sparks {
+        opacity: 1;
+      }
+      .spark {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--emerald);
+        opacity: 0;
+      }
+      .shell.state-done .spark {
+        animation: burst 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes burst {
+        0% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(var(--tx), var(--ty)) scale(0.2);
+        }
+      }
+
+      h1 {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #ffffff;
+      }
+
+      .subtitle {
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-top: 5px;
+        line-height: 1.45;
+      }
+
+      /* View Panel Transitions */
+      .view {
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        animation: slideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      .view.active {
+        display: flex;
+      }
+
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Option Cards */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+
+      .meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .meta-path {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11px;
+        color: #d4d4d8;
+        max-width: 340px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .toggles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .toggle-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        padding: 10px 12px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+      .toggle-item:hover {
+        border-color: #363642;
+        background: var(--surface-2);
+      }
+
+      .toggle-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: #e4e4e7;
+      }
+
+      .switch {
+        position: relative;
+        width: 34px;
+        height: 19px;
+        background: #27272f;
+        border-radius: 999px;
+        flex-shrink: 0;
+        transition: background 0.2s ease;
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 2.5px;
+        left: 2.5px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #a1a1aa;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease;
+      }
+      .toggle-item.checked .switch {
+        background: #fafafa;
+      }
+      .toggle-item.checked .switch::after {
+        transform: translateX(15px);
+        background: #070709;
+      }
+
+      /* Progress Bar & Live Checklist */
+      .progress-track {
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: #1a1a22;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #d4d4d8 0%, #ffffff 60%, #10b981 100%);
+        transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        position: relative;
+        overflow: hidden;
+      }
+
+      .progress-fill::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+        animation: shimmer 1.25s infinite;
+      }
+
+      @keyframes shimmer {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(100%);
+        }
+      }
+
+      .steps-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .step-chip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-size: 11.5px;
+        color: var(--muted);
+        transition: border-color 0.25s ease, color 0.25s ease, background 0.25s ease;
+      }
+
+      .step-chip.active {
+        border-color: #3f3f4a;
+        color: #ffffff;
+        background: var(--surface-2);
+      }
+
+      .step-chip.done {
+        border-color: rgba(16, 185, 129, 0.32);
+        color: #a7f3d0;
+      }
+
+      .step-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #3f3f46;
+        flex-shrink: 0;
+        transition: background 0.25s ease, transform 0.25s ease;
+      }
+
+      .step-chip.active .step-dot {
+        background: #ffffff;
+        animation: pulseDot 0.9s infinite;
+      }
+      .step-chip.done .step-dot {
+        background: var(--emerald);
+      }
+
+      /* Footer Actions */
+      .footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 6px;
+      }
+
+      .publisher {
+        font-size: 11px;
+        color: #63636e;
+      }
+
+      .btn-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .btn {
+        border: none;
+        border-radius: 10px;
+        padding: 10px 18px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.14s ease, background 0.15s ease, opacity 0.15s ease;
+      }
+
+      .btn:active {
+        transform: scale(0.97);
+      }
+
+      .btn-primary {
+        background: #fafafa;
+        color: #070709;
+      }
+      .btn-primary:hover {
+        background: #ffffff;
+      }
+      .btn-primary:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      .btn-danger {
+        background: #e11d48;
+        color: #ffffff;
+      }
+      .btn-danger:hover {
+        background: #f43f5e;
+      }
+
+      .btn-ghost {
+        background: var(--surface-2);
+        color: #d4d4d8;
+        border: 1px solid var(--border);
+      }
+      .btn-ghost:hover {
+        background: #202029;
+        color: #ffffff;
+      }
+
+      .error-banner {
+        display: none;
+        padding: 9px 12px;
+        border-radius: 9px;
+        background: rgba(244, 63, 94, 0.12);
+        border: 1px solid rgba(244, 63, 94, 0.35);
+        color: #fecdd3;
+        font-size: 11.5px;
+      }
+      .error-banner.visible {
+        display: block;
+      }
+
+      .done-pill {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 11px;
+        background: rgba(16, 185, 129, 0.09);
+        border: 1px solid rgba(16, 185, 129, 0.25);
+        color: #a7f3d0;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="shell" class="shell">
+      <div class="bg-grid"></div>
+      <div class="bg-glow"></div>
+
+      <!-- Frameless draggable title bar -->
+      <header class="titlebar" data-tauri-drag-region>
+        <div class="brand-mini">
+          <span class="brand-dot"></span>
+          <span class="brand-title">Kairos</span>
+          <span id="versionPill" class="version-pill">v0.5.0</span>
+        </div>
+        <div class="win-controls">
+          <button id="btnMin" class="win-btn" title="Réduire" aria-label="Réduire">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button id="btnClose" class="win-btn close" title="Fermer" aria-label="Fermer">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M2.5 2.5l7 7m0-7l-7 7"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Animated Hero -->
+        <section class="hero">
+          <div class="emblem-wrap">
+            <!-- Subtle orbital precision ring -->
+            <svg class="orbit-svg" viewBox="0 0 84 84" fill="none">
+              <circle
+                cx="42"
+                cy="42"
+                r="38"
+                stroke="rgba(255,255,255,0.12)"
+                stroke-width="1"
+                stroke-dasharray="4 6"
+              />
+              <circle cx="42" cy="4" r="2.2" fill="#fafafa" opacity="0.85" />
+            </svg>
+
+            <!-- Live SVG Progress Ring -->
+            <svg class="progress-ring" viewBox="0 0 84 84" fill="none">
+              <circle cx="42" cy="42" r="38" stroke="rgba(255,255,255,0.08)" stroke-width="2.5" />
+              <circle
+                id="progressRingCircle"
+                class="progress-ring-circle"
+                cx="42"
+                cy="42"
+                r="38"
+                stroke="#fafafa"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-dasharray="238.76"
+                stroke-dashoffset="238.76"
+              />
+            </svg>
+
+            <!-- Celebration sparks -->
+            <div class="sparks">
+              <span class="spark" style="--tx: -38px; --ty: -28px"></span>
+              <span class="spark" style="--tx: 38px; --ty: -26px"></span>
+              <span class="spark" style="--tx: -42px; --ty: 18px"></span>
+              <span class="spark" style="--tx: 42px; --ty: 16px"></span>
+              <span class="spark" style="--tx: 0px; --ty: -46px; background: #ffffff"></span>
+              <span class="spark" style="--tx: 0px; --ty: 44px; background: #ffffff"></span>
+            </div>
+
+            <div class="k-tile">
+              <span class="k-letter">K</span>
+              <svg class="check-svg" viewBox="0 0 24 24" fill="none">
+                <path
+                  class="check-path"
+                  d="M5 12.5l4.5 4.5L19 7.5"
+                  stroke="currentColor"
+                  stroke-width="2.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <h1 id="heroTitle">Installer Kairos</h1>
+          <p id="heroSubtitle" class="subtitle">
+            Suivi du temps multi-appareils · Chiffré AES-256 de bout en bout
+          </p>
+        </section>
+
+        <div id="errorBanner" class="error-banner"></div>
+
+        <!-- VIEW 1: Welcome / Options -->
+        <section id="viewWelcome" class="view active">
+          <div class="card">
+            <div class="meta-row">
+              <span>Dossier d’installation</span>
+              <span id="installDirLabel" class="meta-path">%LOCALAPPDATA%\Kairos</span>
+            </div>
+          </div>
+
+          <div class="toggles">
+            <div id="toggleDesktop" class="toggle-item checked" role="switch" aria-checked="true">
+              <span class="toggle-label">Raccourci Bureau</span>
+              <span class="switch"></span>
+            </div>
+            <div id="toggleAutostart" class="toggle-item checked" role="switch" aria-checked="true">
+              <span class="toggle-label">Lancer au démarrage</span>
+              <span class="switch"></span>
+            </div>
+          </div>
+
+          <div class="footer">
+            <span class="publisher">Éditeur : Louis Martignon</span>
+            <div class="btn-group">
+              <button id="btnCancel" class="btn btn-ghost">Annuler</button>
+              <button id="btnInstall" class="btn btn-primary">Installer</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: Live Animated Progress -->
+        <section id="viewProgress" class="view">
+          <div class="card" style="display: flex; flex-direction: column; gap: 8px">
+            <div class="meta-row">
+              <span id="progressDetail" style="color: #e4e4e7">Initialisation…</span>
+              <span id="progressPercent" style="font-family: monospace; color: #ffffff">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressFill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="steps-list">
+            <div class="step-chip" data-step="0">
+              <span class="step-dot"></span>
+              <span>Arrêt propre</span>
+            </div>
+            <div class="step-chip" data-step="1">
+              <span class="step-dot"></span>
+              <span>Extraction binaire</span>
+            </div>
+            <div class="step-chip" data-step="2">
+              <span class="step-dot"></span>
+              <span>Enregistrement Windows</span>
+            </div>
+            <div class="step-chip" data-step="3">
+              <span class="step-dot"></span>
+              <span>Raccourcis & démarrage</span>
+            </div>
+          </div>
+
+          <div class="footer">
+            <span class="publisher">Installation locale · Aucune donnée supprimée</span>
+            <span style="font-size: 11px; color: #71717a">Patiente quelques secondes…</span>
+          </div>
+        </section>
+
+        <!-- VIEW 3: Completion -->
+        <section id="viewDone" class="view">
+          <div class="done-pill">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span id="doneMessage">Tes données locales et ta clé E2EE sont prêtes.</span>
+          </div>
+
+          <div class="footer">
+            <span class="publisher">Kairos · Windows 11</span>
+            <div class="btn-group">
+              <button id="btnDoneClose" class="btn btn-ghost">Fermer</button>
+              <button id="btnLaunch" class="btn btn-primary">Lancer Kairos</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: Uninstall mode -->
+        <section id="viewUninstall" class="view">
+          <div class="toggles" style="grid-template-columns: 1fr">
+            <div id="toggleRemoveData" class="toggle-item" role="switch" aria-checked="false">
+              <span class="toggle-label">Supprimer aussi la configuration locale (clé & cache)</span>
+              <span class="switch"></span>
+            </div>
+          </div>
+
+          <div class="footer">
+            <span class="publisher">Tes données chiffrées sur Neon restent intactes.</span>
+            <div class="btn-group">
+              <button id="btnUninstallCancel" class="btn btn-ghost">Annuler</button>
+              <button id="btnUninstallConfirm" class="btn btn-danger">Désinstaller</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+      const listen = (ev, cb) => window.__TAURI__.event.listen(ev, cb);
+
+      const shell = document.getElementById('shell');
+      const heroTitle = document.getElementById('heroTitle');
+      const heroSubtitle = document.getElementById('heroSubtitle');
+      const versionPill = document.getElementById('versionPill');
+      const installDirLabel = document.getElementById('installDirLabel');
+      const errorBanner = document.getElementById('errorBanner');
+      const progressFill = document.getElementById('progressFill');
+      const progressPercent = document.getElementById('progressPercent');
+      const progressDetail = document.getElementById('progressDetail');
+      const progressRingCircle = document.getElementById('progressRingCircle');
+      const doneMessage = document.getElementById('doneMessage');
+
+      const CIRCUMFERENCE = 238.76;
+      let createDesktopShortcut = true;
+      let enableAutostart = true;
+      let removeLocalData = false;
+      let installerInfo = null;
+
+      function setView(id) {
+        for (const el of document.querySelectorAll('.view')) {
+          el.classList.toggle('active', el.id === id);
+        }
+      }
+
+      function setProgress(percent, stepIndex, label, detail) {
+        progressFill.style.width = `${percent}%`;
+        progressPercent.textContent = `${percent}%`;
+        if (detail) progressDetail.textContent = detail;
+        if (label) heroTitle.textContent = label;
+
+        const offset = CIRCUMFERENCE * (1 - percent / 100);
+        progressRingCircle.style.strokeDashoffset = String(offset);
+        if (percent >= 100) {
+          progressRingCircle.style.stroke = '#10b981';
+        }
+
+        for (const chip of document.querySelectorAll('.step-chip')) {
+          const idx = Number(chip.dataset.step);
+          chip.classList.toggle('done', idx < stepIndex || percent >= 100);
+          chip.classList.toggle('active', idx === stepIndex && percent < 100);
+        }
+      }
+
+      function showError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.classList.add('visible');
+      }
+
+      function setupToggle(el, getter, setter) {
+        el.addEventListener('click', () => {
+          const next = !getter();
+          setter(next);
+          el.classList.toggle('checked', next);
+          el.setAttribute('aria-checked', String(next));
+        });
+      }
+
+      setupToggle(
+        document.getElementById('toggleDesktop'),
+        () => createDesktopShortcut,
+        (v) => (createDesktopShortcut = v)
+      );
+      setupToggle(
+        document.getElementById('toggleAutostart'),
+        () => enableAutostart,
+        (v) => (enableAutostart = v)
+      );
+      setupToggle(
+        document.getElementById('toggleRemoveData'),
+        () => removeLocalData,
+        (v) => (removeLocalData = v)
+      );
+
+      document.getElementById('btnClose').addEventListener('click', () => invoke('close_installer'));
+      document.getElementById('btnMin').addEventListener('click', () => invoke('minimize_installer'));
+      document.getElementById('btnCancel').addEventListener('click', () => invoke('close_installer'));
+      document.getElementById('btnDoneClose').addEventListener('click', () => invoke('close_installer'));
+      document.getElementById('btnUninstallCancel').addEventListener('click', () => invoke('close_installer'));
+
+      document.getElementById('btnLaunch').addEventListener('click', async () => {
+        try {
+          await invoke('launch_kairos_and_exit');
+        } catch (err) {
+          showError(String(err));
+        }
+      });
+
+      document.getElementById('btnInstall').addEventListener('click', async () => {
+        errorBanner.classList.remove('visible');
+        shell.classList.add('state-installing');
+        setView('viewProgress');
+        setProgress(8, 0, 'Installation en cours…', 'Démarrage de la mise à jour…');
+        heroSubtitle.textContent = 'Mise en place de Kairos sur ton PC Windows 11';
+
+        try {
+          await invoke('run_install', {
+            createDesktopShortcut,
+            enableAutostart,
+          });
+          shell.classList.remove('state-installing');
+          shell.classList.add('state-done');
+          heroTitle.textContent = installerInfo?.existingInstalled
+            ? `Kairos v${installerInfo.version} mis à jour`
+            : `Kairos v${installerInfo?.version ?? '0.5.0'} installé`;
+          heroSubtitle.textContent = 'Prêt à suivre ton temps sur Legion, S21+ et Tab S7+';
+          doneMessage.textContent = installerInfo?.existingInstalled
+            ? 'Mise à jour sur place réussie : ta config et ta clé E2EE ont été conservées.'
+            : 'Installation terminée : tu peux lancer Kairos maintenant.';
+          setView('viewDone');
+        } catch (err) {
+          shell.classList.remove('state-installing');
+          heroTitle.textContent = 'Erreur d’installation';
+          showError(String(err));
+          setView('viewWelcome');
+        }
+      });
+
+      document.getElementById('btnUninstallConfirm').addEventListener('click', async () => {
+        errorBanner.classList.remove('visible');
+        shell.classList.add('state-installing');
+        setView('viewProgress');
+        setProgress(20, 0, 'Désinstallation…', 'Suppression de Kairos…');
+        try {
+          await invoke('run_uninstall', { removeLocalData });
+          shell.classList.remove('state-installing');
+          shell.classList.add('state-done');
+          heroTitle.textContent = 'Kairos désinstallé';
+          heroSubtitle.textContent = 'L’application a été retirée de Windows 11.';
+          doneMessage.textContent = 'Désinstallation propre terminée.';
+          document.getElementById('btnLaunch').style.display = 'none';
+          setView('viewDone');
+        } catch (err) {
+          shell.classList.remove('state-installing');
+          showError(String(err));
+          setView('viewUninstall');
+        }
+      });
+
+      (async () => {
+        try {
+          await listen('install-progress', (event) => {
+            const p = event.payload;
+            setProgress(p.percent, p.stepIndex, p.label, p.detail);
+          });
+
+          installerInfo = await invoke('get_installer_info');
+          versionPill.textContent = `v${installerInfo.version}`;
+          installDirLabel.textContent = installerInfo.installDir;
+
+          if (installerInfo.mode === 'uninstall') {
+            heroTitle.textContent = 'Désinstaller Kairos';
+            heroSubtitle.textContent = 'Retire Kairos et ses raccourcis de ce PC.';
+            setView('viewUninstall');
+          } else if (installerInfo.existingInstalled) {
+            const fromV = installerInfo.existingVersion ? `v${installerInfo.existingVersion} → ` : '';
+            heroTitle.textContent = 'Mettre à jour Kairos';
+            heroSubtitle.textContent = `Mise à jour sur place (${fromV}v${installerInfo.version}) · Config & clé conservées`;
+            document.getElementById('btnInstall').textContent = 'Mettre à jour';
+          }
+        } catch (err) {
+          showError(String(err));
+        }
+      })();
+    </script>
+  </body>
+</html>
